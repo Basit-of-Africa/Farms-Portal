@@ -86,7 +86,9 @@ const storage = multer.diskStorage({
     cb(null, uniqueSuffix + path.extname(file.originalname));
   }
 });
-const upload = multer({ storage });
+/** Largest file accepted in one upload (photos are shrunk in the browser first). */
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const upload = multer({ storage, limits: { fileSize: MAX_UPLOAD_BYTES } });
 
 // Initialize express
 const app = express();
@@ -248,6 +250,8 @@ async function sendBrevoEmail({
   const url = 'https://api.brevo.com/v3/smtp/email';
   const response = await fetch(url, {
     method: 'POST',
+    // One slow call must not hold up a whole group send
+    signal: AbortSignal.timeout(15000),
     headers: {
       'accept': 'application/json',
       'api-key': apiKey,
@@ -1719,6 +1723,34 @@ async function dispatchEmail(
 
   // Persist the state after the dispatch is complete
   saveDb();
+  return newEmail.deliveryStatus;
+}
+
+/**
+ * Sends a group of emails a few at a time and waits for all of them, so the
+ * request only finishes once they have gone (hosts such as Cloud Run stop
+ * background work after the response). Returns how many were delivered or
+ * recorded and how many failed.
+ */
+async function sendEmailGroup(jobs: Array<() => Promise<string | undefined>>, concurrency = 5) {
+  let sent = 0;
+  let failed = 0;
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const job = jobs[next++];
+      try {
+        const status = await job();
+        if (status === 'failed') failed++;
+        else sent++;
+      } catch (err) {
+        failed++;
+        console.error('Group email failed:', err);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker));
+  return { sent, failed };
 }
 
 // AUTHENTICATION MIDDLEWARE
@@ -3001,9 +3033,8 @@ app.post('/api/updates/farm/:id/new', requireAuth, upload.array('photos', 5), as
     finalNotifiedInvestors = distinctInvestors.filter(u => targetInvestorIds.includes(u.id));
   }
 
-  // Dispatch emails asynchronously
-  finalNotifiedInvestors.forEach(investor => {
-    dispatchEmail(
+  // Send the emails before replying, so they are not cut off once the response is sent
+  const emailResult = await sendEmailGroup(finalNotifiedInvestors.map(investor => () => dispatchEmail(
       investor.email,
       `New Update: ${farm.name} — ${newUpdate.title}`,
       `Hello ${investor.name},\n\nA new farm update has been posted:\nType: ${newUpdate.updateType}\nDate: ${new Date(newUpdate.createdAt).toLocaleDateString()}\n\nSummary:\n${newUpdate.body.substring(0, 200)}...\n\nPlease log in to the portal to view full photographs and records details.`,
@@ -3028,10 +3059,9 @@ app.post('/api/updates/farm/:id/new', requireAuth, upload.array('photos', 5), as
         relatedType: 'update',
         relatedId: newUpdate.id
       }
-    );
-  });
+    )));
 
-  res.status(201).json(newUpdate);
+  res.status(201).json({ ...newUpdate, emailed: emailResult.sent, emailFailed: emailResult.failed });
 });
 
 // Upload farm Document (Admin/Manager assigned only)
@@ -4465,9 +4495,9 @@ app.post('/api/admin/broadcast', requireAuth, upload.single('attachment'), async
     <p style="font-size: 11px; color: #888;">This email is dispatched from Adubiaro Farm Estates Private Portal.${isMarketing ? ' You receive promotional messages because you opted in. You can withdraw consent at any time under Privacy &amp; Data in the portal.' : ''}</p>
   </div>`;
 
-  let sentCount = 0;
   let skippedNoConsent = 0;
   const managerScope = currentUser.role === UserRole.FARM_MANAGER ? investorIdsForManager(currentUser.id) : null;
+  const emailJobs: Array<() => Promise<string | undefined>> = [];
   for (const id of ids) {
     const targetUser = db.users.find(u => u.id === id);
     if (!targetUser || targetUser.privacy?.anonymisedAt) continue;
@@ -4479,8 +4509,7 @@ app.post('/api/admin/broadcast', requireAuth, upload.single('attachment'), async
       continue;
     }
 
-    try {
-      await dispatchEmail(
+    emailJobs.push(() => dispatchEmail(
         targetUser.email,
         subject,
         textBody,
@@ -4495,16 +4524,13 @@ app.post('/api/admin/broadcast', requireAuth, upload.single('attachment'), async
           attachmentName: fileName || undefined,
           attachmentType: fileType || undefined
         }
-      );
-      sentCount++;
-    } catch (err) {
-      console.error(`Failed to send broadcast email to ${targetUser.email}:`, err);
-    }
+      ));
   }
+  const { sent: sentCount, failed: failedCount } = await sendEmailGroup(emailJobs);
 
-  recordAudit(db, currentUser, 'message.broadcast', { details: `sent=${sentCount}; marketing=${isMarketing}; skippedNoConsent=${skippedNoConsent}`, req });
+  recordAudit(db, currentUser, 'message.broadcast', { details: `sent=${sentCount}; failed=${failedCount}; marketing=${isMarketing}; skippedNoConsent=${skippedNoConsent}`, req });
   saveDb();
-  res.json({ success: true, count: sentCount, skippedNoConsent });
+  res.json({ success: true, count: sentCount, failed: failedCount, skippedNoConsent });
 });
 
 // Admin Route to delete a user
@@ -5558,6 +5584,22 @@ async function startServer() {
   if (dataRemoved || credentialsChanged) {
     saveDb();
   }
+
+  // API errors (e.g. an upload that is too large) always come back as JSON
+  app.use('/api', (err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) return next(err);
+    if (err instanceof multer.MulterError) {
+      const message = err.code === 'LIMIT_FILE_SIZE'
+        ? `That file is too large. Files must be under ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)} MB.`
+        : err.code === 'LIMIT_UNEXPECTED_FILE'
+          ? 'The upload was not in the expected format. Refresh the page and try again.'
+          : `The upload could not be read (${err.code}).`;
+      return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: message });
+    }
+    if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'The request is too large.' });
+    console.error('API error:', err);
+    res.status(err?.status || 500).json({ error: 'Something went wrong on the server. Please try again.' });
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

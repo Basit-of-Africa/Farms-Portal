@@ -3,6 +3,7 @@ import { Farm, User } from '../types';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Field, FormActions, SavedNotice, controlClass, textareaClass } from './ui/fields';
 import { FormError } from './ui/form';
+import { readJsonResponse, shrinkImage, emailOutcome } from '../lib/utils';
 
 /** Event that opens this dialog: window.dispatchEvent(new Event(OPEN_FARM_UPDATE_EVENT)) */
 export const OPEN_FARM_UPDATE_EVENT = 'open-farm-update';
@@ -87,8 +88,10 @@ export default function FarmUpdateDialog({ token, onPosted }: FarmUpdateDialogPr
       form.append('title', title);
       form.append('updateType', updateType);
       form.append('body', body);
-      if (photo) form.append('image', photo);
-      form.append('caption', caption);
+      if (photo) {
+        form.append('photos', await shrinkImage(photo));
+        form.append('captions[0]', caption);
+      }
       form.append('isPublished', 'true');
       if (onlySome) form.append('targetInvestorIds', JSON.stringify(recipientIds));
 
@@ -97,10 +100,8 @@ export default function FarmUpdateDialog({ token, onPosted }: FarmUpdateDialogPr
         headers: { Authorization: `Bearer ${token}` },
         body: form
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'The update could not be posted. Please try again.');
-
-      setSaved(onlySome ? `Posted. ${recipientIds.length} ${recipientIds.length === 1 ? 'owner has' : 'owners have'} been emailed.` : 'Posted. The estate’s owners have been emailed.');
+      const data = await readJsonResponse(res);
+      setSaved(`Posted. ${emailOutcome(data.emailed, data.emailFailed)}`);
       setTitle('');
       setBody('');
       setPhoto(null);

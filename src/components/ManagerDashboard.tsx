@@ -10,6 +10,7 @@ import { Sprout, MapPin, FileText, RefreshCw, Send, Upload, Camera, Trash2, Lock
 import { User, Farm } from '../types';
 import CommentsSection from './CommentsSection';
 import { getRelativeTime } from '../utils/time';
+import { readJsonResponse, shrinkImage, emailOutcome } from '../lib/utils';
 import { farmUpdateSchema, FarmUpdateInput, farmDocumentSchema, FarmDocumentInput } from '../lib/schemas';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
@@ -286,16 +287,17 @@ function PostUpdateForm({ farmId, farmName, token, onPosted }: { farmId: string;
     fd.append('title', values.title);
     fd.append('body', values.body);
     fd.append('updateType', values.updateType);
-    if (photo) {
-      fd.append('photos', photo);
-      fd.append('captions[0]', values.caption || '');
-    }
-    if (targeted) fd.append('targetInvestorIds', JSON.stringify(targetIds));
     try {
+      if (photo) {
+        fd.append('photos', await shrinkImage(photo));
+        fd.append('captions[0]', values.caption || '');
+      }
+      if (targeted) fd.append('targetInvestorIds', JSON.stringify(targetIds));
       const res = await fetch(`/api/updates/farm/${farmId}/new`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'The update could not be posted.');
-      toast.success(targeted ? `Update posted to ${targetIds.length} selected investor(s).` : `Update posted. Investors on ${farmName} have been notified.`);
+      const data = await readJsonResponse(res);
+      const note = `Update posted. ${emailOutcome(data.emailed, data.emailFailed)}`;
+      if (data.emailFailed) toast.warning(note);
+      else toast.success(note);
       form.reset({ title: '', updateType: values.updateType, body: '', caption: '' });
       clearPhoto();
       setTargeted(false);
