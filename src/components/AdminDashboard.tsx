@@ -3,13 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Users, 
   Sprout, 
-  TrendingUp, 
-  DollarSign, 
-  Calendar, 
+  TrendingUp,
   FileText, 
   PlusCircle, 
   RefreshCw, 
@@ -17,42 +15,60 @@ import {
   Briefcase, 
   CheckCircle2, 
   ShieldAlert,
-  ArrowRight,
   Edit,
   Layers,
   UploadCloud,
-  Sparkles,
   Settings,
   Database,
   Clock,
   HardDrive,
   Eye,
   EyeOff,
-  ArrowLeft,
-  Trash2,
-  ToggleLeft,
-  ToggleRight,
-  Landmark,
-  Award
+  ChevronDown
 } from 'lucide-react';
 import { User, Farm, FarmPlot, UserRole, DocumentCategory, DocumentVisibility, FinancialStatus } from '../types';
-import DashboardStats from './DashboardStats';
 import CSVDataImporter from './CSVDataImporter';
 import { parseCsvRecords, INVESTOR_IMPORT_CSV_TEMPLATE } from '../utils/csvParser';
 import { useImportReview } from './ImportReviewModal';
 import { toast } from './ui/sonner';
+import { FigureRow, ListPanel, PageTitle, SectionHeading, shortDate, todayLabel } from './ui/summary';
+import { formatNaira } from '../lib/utils';
 import { useConfirm } from './ui/confirm';
+
+type FormTab = 'payout' | 'document' | 'user' | 'plot' | 'assign' | 'farms' | 'settings' | 'wizard';
+
+const TOOL_TITLES: Record<FormTab, string> = {
+  wizard: 'Import from a spreadsheet',
+  payout: 'Record a payout',
+  document: 'Upload a document',
+  user: 'Add an account',
+  plot: 'Give an investor a farm',
+  assign: 'Assign a farm manager',
+  farms: 'Add or edit an estate',
+  settings: 'System settings'
+};
+
+const NEW_MENU: { label: string; tab?: FormTab; quickAction?: string }[] = [
+  { label: 'Investor or staff account', tab: 'user' },
+  { label: 'Farm for an investor', tab: 'plot' },
+  { label: 'Payout', tab: 'payout' },
+  { label: 'Document', tab: 'document' },
+  { label: 'Farm update', quickAction: 'update' },
+  { label: 'Manager assignment', tab: 'assign' },
+  { label: 'Estate', tab: 'farms' }
+];
 
 interface AdminDashboardProps {
   user: User;
   token: string;
+  onNavigate?: (tab: string) => void;
   onSelectFarm: (farmId: string) => void;
   onSelectInvestor?: (investorId: string) => void;
   triggerRefreshSignal: () => void;
   refreshSignal: number;
 }
 
-export default function AdminDashboard({ user, token, onSelectFarm, onSelectInvestor, triggerRefreshSignal, refreshSignal }: AdminDashboardProps) {
+export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, onSelectInvestor, triggerRefreshSignal, refreshSignal }: AdminDashboardProps) {
   const confirmDialog = useConfirm();
   const { reviewImport, reviewModal } = useImportReview(token);
 
@@ -60,7 +76,6 @@ export default function AdminDashboard({ user, token, onSelectFarm, onSelectInve
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [subView, setSubView] = useState<'default' | 'investors' | 'managers'>('default');
 
   // Lists
   const [farms, setFarms] = useState<Farm[]>([]);
@@ -68,7 +83,29 @@ export default function AdminDashboard({ user, token, onSelectFarm, onSelectInve
   const [systemPlots, setSystemPlots] = useState<any[]>([]);
 
   // Form states
-  const [activeFormTab, setActiveFormTab] = useState<'payout' | 'document' | 'user' | 'plot' | 'assign' | 'farms' | 'settings' | 'wizard'>('wizard');
+  // The open tool form, if any. Tools open from the "Import spreadsheet" and "New" buttons.
+  const [activeFormTab, setActiveFormTab] = useState<FormTab | null>(null);
+  const [isNewMenuOpen, setIsNewMenuOpen] = useState(false);
+  const newMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isNewMenuOpen) return;
+    const close = (e: MouseEvent) => {
+      if (newMenuRef.current && !newMenuRef.current.contains(e.target as Node)) setIsNewMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsNewMenuOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [isNewMenuOpen]);
+
+  const openTool = (tab: FormTab) => {
+    setActiveFormTab(tab);
+    setIsNewMenuOpen(false);
+    setTimeout(() => document.getElementById('admin-actions-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
 
   // Backups and Maintenance Settings state
   const [backups, setBackups] = useState<any[]>([]);
@@ -877,7 +914,7 @@ export default function AdminDashboard({ user, token, onSelectFarm, onSelectInve
 
   const handleQuickEditFarm = (farm: Farm, e: React.MouseEvent) => {
     e.stopPropagation(); // prevent clicking cards to also explore
-    setActiveFormTab('farms');
+    openTool('farms');
     setSelectedFarmToEdit(farm.id);
     setFarmName(farm.name);
     setFarmLocation(farm.location);
@@ -912,629 +949,215 @@ export default function AdminDashboard({ user, token, onSelectFarm, onSelectInve
     );
   }
 
-  if (subView === 'investors') {
-    const investorsList = systemUsers.filter(usr => usr.role === UserRole.INVESTOR);
-
-    return (
-      <div className="space-y-8 animate-fade-in">
-        {/* Breadcrumb Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-card p-6 rounded-2xl border border-border shadow-premium">
-          <div>
-            <button 
-              onClick={() => setSubView('default')}
-              className="flex items-center gap-1 text-xs font-mono font-bold text-[#2D6A4F] hover:text-primary transition cursor-pointer mb-2"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Back to Admin Dashboard</span>
-            </button>
-            <h1 className="font-serif font-extrabold text-2xl text-primary tracking-wide">Investor Directory</h1>
-            <p className="text-xs text-muted-foreground font-mono mt-1 font-bold">
-              {investorsList.length} registered investors & their active holding portfolios
-            </p>
-          </div>
-          <div>
-            <button 
-              onClick={() => {
-                setActiveFormTab('user');
-                setNewRole('investor');
-                setSubView('default');
-                setTimeout(() => {
-                  const el = document.getElementById('admin-actions-section');
-                  if (el) el.scrollIntoView({ behavior: 'smooth' });
-                }, 100);
-              }}
-              className="flex items-center gap-2 px-4 py-2.5 bg-[#1B4332] hover:bg-[#2D6A4F] text-white rounded-xl text-xs font-mono font-bold cursor-pointer shadow-sm transition"
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              <span>Add New Investor</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Investors Cards List */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          {investorsList.map((usr) => {
-            // Find owned plots
-            const holdings = stats?.investorPlots?.filter((ip: any) => ip.investorId === usr.id && ip.isActive !== false) || [];
-            const totalInvestedAmount = holdings.reduce((sum: number, ip: any) => sum + ip.investmentAmount, 0);
-
-            return (
-              <div 
-                key={usr.id} 
-                className={`bg-card rounded-3xl border ${usr.isActive !== false ? 'border-border' : 'border-red-200/45 bg-red-50/10'} p-6 shadow-premium transition duration-300 hover:shadow-lg`}
-              >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-border pb-4">
-                  {onSelectInvestor ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectInvestor(usr.id)}
-                      className="flex items-center gap-3 text-left group/profile cursor-pointer"
-                      title={`View ${usr.name}'s portfolio & returns`}
-                    >
-                      <div className="h-12 w-12 bg-[#52B788]/10 group-hover/profile:bg-[#1B4332] rounded-full flex items-center justify-center font-bold text-primary group-hover/profile:text-white text-sm shrink-0 border border-[#52B788]/20 transition-colors">
-                        {usr.name.split(' ').map(n => n[0]).join('').substring(0, 2)}
-                      </div>
-                      <div>
-                        <h3 className="font-serif font-bold text-base text-primary group-hover/profile:text-[#2D6A4F] group-hover/profile:underline flex items-center gap-2 transition-colors">
-                          {usr.name}
-                          {usr.isActive === false && (
-                            <span className="text-[9px] font-mono font-extrabold bg-red-100 text-red-800 px-2 py-0.5 rounded-full border border-red-200 uppercase">
-                              Inactive
-                            </span>
-                          )}
-                        </h3>
-                        <p className="text-[11px] text-muted-foreground font-mono">@{usr.username} • {usr.id}</p>
-                      </div>
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-3">
-                      <div className="h-12 w-12 bg-[#52B788]/10 rounded-full flex items-center justify-center font-bold text-primary text-sm shrink-0 border border-[#52B788]/20">
-                        {usr.name.split(' ').map(n => n[0]).join('').substring(0, 2)}
-                      </div>
-                      <div>
-                        <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
-                          {usr.name}
-                          {usr.isActive === false && (
-                            <span className="text-[9px] font-mono font-extrabold bg-red-100 text-red-800 px-2 py-0.5 rounded-full border border-red-200 uppercase">
-                              Inactive
-                            </span>
-                          )}
-                        </h3>
-                        <p className="text-[11px] text-muted-foreground font-mono">@{usr.username} • {usr.id}</p>
-                      </div>
-                    </div>
-                  )}
-                  
-                  {/* Administrative Controls */}
-                  <div className="flex items-center gap-1.5 self-end sm:self-auto">
-                    <button
-                      onClick={() => handleToggleUserActive(usr)}
-                      disabled={usr.id === user.id}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold font-mono rounded-lg border cursor-pointer transition ${
-                        usr.isActive !== false
-                          ? 'text-emerald-800 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
-                          : 'text-muted-foreground bg-muted/50 border-border hover:bg-muted'
-                      } ${usr.id === user.id ? 'opacity-50 cursor-not-allowed' : ''}`}
-                      title={usr.isActive !== false ? 'Deactivate investor' : 'Activate investor'}
-                    >
-                      {usr.isActive !== false ? (
-                        <>
-                          <ToggleRight className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                          <span>ACTIVE</span>
-                        </>
-                      ) : (
-                        <>
-                          <ToggleLeft className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                          <span className="text-muted-foreground">INACTIVE</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      onClick={() => handleDeleteUser(usr)}
-                      disabled={usr.id === user.id}
-                      className={`p-1.5 text-muted-foreground hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer ${
-                        usr.id === user.id ? 'opacity-30 cursor-not-allowed' : ''
-                      }`}
-                      title="Permanently delete user"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4 border-b border-border text-xs">
-                  <div>
-                    <span className="text-[10px] font-mono uppercase text-muted-foreground font-bold block">Email Address</span>
-                    <span className="font-medium text-foreground block mt-0.5">{usr.email}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-mono uppercase text-muted-foreground font-bold block">Phone Number</span>
-                    <span className="font-medium text-foreground block mt-0.5">{usr.phone || 'N/A'}</span>
-                  </div>
-                </div>
-
-                {/* Portfolio Holdings */}
-                <div className="pt-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-mono uppercase text-[#2D6A4F]/80 font-bold tracking-wider flex items-center gap-1">
-                      <Landmark className="h-3.5 w-3.5 text-amber-500" />
-                      <span>Allocated Holdings ({holdings.length})</span>
-                    </span>
-                    <span className="text-xs font-mono font-bold text-primary">
-                      Total Invested: ₦{totalInvestedAmount.toLocaleString()}
-                    </span>
-                  </div>
-
-                  {holdings.length === 0 ? (
-                    <div className="p-4 bg-muted/50 rounded-2xl border border-border text-center">
-                      <p className="text-[11px] text-muted-foreground italic">No plots active or allocated to this investor.</p>
-                      <button
-                        onClick={() => {
-                          setActiveFormTab('plot');
-                          setAllocInvestorId(usr.id);
-                          setSubView('default');
-                          setTimeout(() => {
-                            const el = document.getElementById('admin-actions-section');
-                            if (el) el.scrollIntoView({ behavior: 'smooth' });
-                          }, 100);
-                        }}
-                        className="text-[10px] font-mono font-extrabold text-emerald-600 hover:text-primary mt-1 hover:underline cursor-pointer"
-                      >
-                        + Allocate Plot Record
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                      {holdings.map((h: any) => {
-                        const plotDetail = stats?.plots?.find((p: any) => p.id === h.plotId);
-                        const farmName = farms.find(f => f.id === plotDetail?.farmId)?.name || 'Adubiaro Estate';
-
-                        return (
-                          <div 
-                            key={h.id} 
-                            className="bg-muted/40 hover:bg-muted/60 p-3 rounded-xl border border-border flex items-center justify-between text-xs transition"
-                          >
-                            <div>
-                              <div className="font-bold text-foreground">Plot {plotDetail?.plotNumber || 'Unspecified'}</div>
-                              <div className="text-[10px] text-muted-foreground truncate max-w-[200px]">{farmName}</div>
-                            </div>
-                            <div className="text-right">
-                              <div className="font-mono font-bold text-primary">₦{h.investmentAmount?.toLocaleString()}</div>
-                              <div className="text-[9px] font-mono text-muted-foreground">{h.ownershipPercentage}% Ownership • Ref: {h.contractRef}</div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-
-  if (subView === 'managers') {
-    const managersList = systemUsers.filter(usr => usr.role === UserRole.FARM_MANAGER);
-
-    return (
-      <div className="space-y-8 animate-fade-in">
-        {/* Breadcrumb Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-card p-6 rounded-2xl border border-border shadow-premium">
-          <div>
-            <button 
-              onClick={() => setSubView('default')}
-              className="flex items-center gap-1 text-xs font-mono font-bold text-[#2D6A4F] hover:text-primary transition cursor-pointer mb-2"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Back to Admin Dashboard</span>
-            </button>
-            <h1 className="font-serif font-extrabold text-2xl text-primary tracking-wide">Farm Managers Directory</h1>
-            <p className="text-xs text-muted-foreground font-mono mt-1 font-bold">
-              {managersList.length} field supervisors & their active estate supervisor assignments
-            </p>
-          </div>
-          <div>
-            <button 
-              onClick={() => {
-                setActiveFormTab('user');
-                setNewRole('farm_manager');
-                setSubView('default');
-                setTimeout(() => {
-                  const el = document.getElementById('admin-actions-section');
-                  if (el) el.scrollIntoView({ behavior: 'smooth' });
-                }, 100);
-              }}
-              className="flex items-center gap-2 px-4 py-2.5 bg-[#1B4332] hover:bg-[#2D6A4F] text-white rounded-xl text-xs font-mono font-bold cursor-pointer shadow-sm transition"
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              <span>Add New Manager</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Managers Cards List */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          {managersList.map((usr) => {
-            // Find manager assignments
-            const managerAssignments = stats?.assignments?.filter((a: any) => a.managerId === usr.id && a.isActive !== false) || [];
-
-            return (
-              <div 
-                key={usr.id} 
-                className={`bg-card rounded-3xl border ${usr.isActive !== false ? 'border-border' : 'border-red-200/45 bg-red-50/10'} p-6 shadow-premium transition duration-300 hover:shadow-lg`}
-              >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-border pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="h-12 w-12 bg-[#52B788]/10 rounded-full flex items-center justify-center font-bold text-primary text-sm shrink-0 border border-[#52B788]/20">
-                      {usr.name.split(' ').map(n => n[0]).join('').substring(0, 2)}
-                    </div>
-                    <div>
-                      <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
-                        {usr.name}
-                        {usr.isActive === false && (
-                          <span className="text-[9px] font-mono font-extrabold bg-red-100 text-red-800 px-2 py-0.5 rounded-full border border-red-200 uppercase">
-                            Inactive
-                          </span>
-                        )}
-                      </h3>
-                      <p className="text-[11px] text-muted-foreground font-mono">@{usr.username} • {usr.id}</p>
-                    </div>
-                  </div>
-                  
-                  {/* Administrative Controls */}
-                  <div className="flex items-center gap-1.5 self-end sm:self-auto">
-                    <button
-                      onClick={() => handleToggleUserActive(usr)}
-                      disabled={usr.id === user.id}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold font-mono rounded-lg border cursor-pointer transition ${
-                        usr.isActive !== false
-                          ? 'text-emerald-800 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
-                          : 'text-muted-foreground bg-muted/50 border-border hover:bg-muted'
-                      } ${usr.id === user.id ? 'opacity-50 cursor-not-allowed' : ''}`}
-                      title={usr.isActive !== false ? 'Deactivate manager' : 'Activate manager'}
-                    >
-                      {usr.isActive !== false ? (
-                        <>
-                          <ToggleRight className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                          <span>ACTIVE</span>
-                        </>
-                      ) : (
-                        <>
-                          <ToggleLeft className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                          <span className="text-muted-foreground">INACTIVE</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      onClick={() => handleDeleteUser(usr)}
-                      disabled={usr.id === user.id}
-                      className={`p-1.5 text-muted-foreground hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer ${
-                        usr.id === user.id ? 'opacity-30 cursor-not-allowed' : ''
-                      }`}
-                      title="Permanently delete user"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4 border-b border-border text-xs">
-                  <div>
-                    <span className="text-[10px] font-mono uppercase text-muted-foreground font-bold block">Email Address</span>
-                    <span className="font-medium text-foreground block mt-0.5">{usr.email}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-mono uppercase text-muted-foreground font-bold block">Phone Number</span>
-                    <span className="font-medium text-foreground block mt-0.5">{usr.phone || 'N/A'}</span>
-                  </div>
-                </div>
-
-                {/* Supervisor Assignments */}
-                <div className="pt-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-mono uppercase text-[#2D6A4F]/80 font-bold tracking-wider flex items-center gap-1">
-                      <Award className="h-3.5 w-3.5 text-emerald-500" />
-                      <span>Supervising Estates ({managerAssignments.length})</span>
-                    </span>
-                  </div>
-
-                  {managerAssignments.length === 0 ? (
-                    <div className="p-4 bg-muted/50 rounded-2xl border border-border text-center">
-                      <p className="text-[11px] text-muted-foreground italic">No farm estates currently assigned to this manager.</p>
-                      <button
-                        onClick={() => {
-                          setActiveFormTab('assign');
-                          setAssignManagerId(usr.id);
-                          setSubView('default');
-                          setTimeout(() => {
-                            const el = document.getElementById('admin-actions-section');
-                            if (el) el.scrollIntoView({ behavior: 'smooth' });
-                          }, 100);
-                        }}
-                        className="text-[10px] font-mono font-extrabold text-emerald-600 hover:text-primary mt-1 hover:underline cursor-pointer"
-                      >
-                        + Assign Farm Estate
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {managerAssignments.map((a: any) => {
-                        const farmDetail = farms.find(f => f.id === a.farmId);
-
-                        return (
-                          <div 
-                            key={a.id} 
-                            className="bg-muted/40 hover:bg-muted/60 p-3 rounded-xl border border-border flex items-center justify-between text-xs transition"
-                          >
-                            <div>
-                              <div className="font-bold text-foreground">{farmDetail?.name || 'Adubiaro Estate'}</div>
-                              <div className="text-[10px] text-muted-foreground">{farmDetail?.location || 'Unknown Location'}</div>
-                            </div>
-                            <div className="text-right">
-                              <div className="font-mono text-[10px] text-muted-foreground">Assigned: {new Date(a.assignedDate).toLocaleDateString()}</div>
-                              <div className="text-[9px] font-mono text-emerald-600 font-bold">Active Supervisor</div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div id="admin-dashboard-container" className="space-y-8 animate-fade-in">
+    <div id="admin-dashboard-container" className="flex flex-col gap-6">
       {reviewModal}
-      {/* Upper header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-card p-6 rounded-2xl border border-border shadow-sm">
-        <div>
-          <h1 className="font-bold text-2xl text-foreground">Admin overview</h1>
-          <p className="text-sm text-muted-foreground mt-1">Investors, farms, payouts and documents at a glance. Database reset and go-live are under System Settings → Danger zone.</p>
-        </div>
-        <div className="flex gap-3 flex-wrap">
-          <button
-            onClick={fetchStatsAndLists}
-            className="flex items-center gap-2 px-4 py-2 border border-border text-foreground/80 rounded-xl text-xs font-mono font-bold cursor-pointer hover:bg-muted/60 transition shadow-sm"
-          >
-            <RefreshCw className="h-3.5 w-3.5 text-[#2D6A4F]" />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </div>
-
-      {/* New 'Dashboard Stats' Key Performance Indicators Grid */}
-      <div id="admin-dashboard-stats-section" className="space-y-4">
-        <h2 className="font-sans font-extrabold text-xs text-muted-foreground uppercase tracking-wider font-mono">
-          Summary
-        </h2>
-        <DashboardStats stats={stats} loading={loading} />
-      </div>
-
-      {/* Stats KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div 
-          onClick={() => setSubView('investors')}
-          className="bg-card p-4.5 rounded-2xl border border-border shadow-premium flex items-center justify-between gap-3 cursor-pointer hover:border-[#2D6A4F]/35 hover:shadow-lg hover:shadow-[#2D6A4F]/5 transition-all duration-300 transform hover:-translate-y-0.5 group active:scale-95"
-          title="Click to view full Investor Directory"
-        >
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-[#52B788]/10 rounded-2xl text-primary group-hover:bg-[#52B788]/20 transition-all duration-300">
-              <Users className="h-5.5 w-5.5 text-[#2D6A4F] group-hover:scale-105 transition duration-300" />
-            </div>
-            <div>
-              <div className="text-[9px] font-mono uppercase text-muted-foreground font-bold tracking-wider group-hover:text-[#2D6A4F] transition duration-300">Total Investors</div>
-              <div className="text-xl font-bold text-primary font-serif mt-0.5 flex items-center gap-1.5">
-                <span>{stats?.totalInvestors}</span>
-                <span className="text-[10px] font-mono font-bold text-emerald-600 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition duration-300">→ VIEW</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div 
-          onClick={() => setSubView('managers')}
-          className="bg-card p-4.5 rounded-2xl border border-border shadow-premium flex items-center justify-between gap-3 cursor-pointer hover:border-[#2D6A4F]/35 hover:shadow-lg hover:shadow-[#2D6A4F]/5 transition-all duration-300 transform hover:-translate-y-0.5 group active:scale-95"
-          title="Click to view full Farm Managers Directory"
-        >
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-[#52B788]/10 rounded-2xl text-primary group-hover:bg-[#52B788]/20 transition-all duration-300">
-              <Briefcase className="h-5.5 w-5.5 text-[#2D6A4F] group-hover:scale-105 transition duration-300" />
-            </div>
-            <div>
-              <div className="text-[9px] font-mono uppercase text-muted-foreground font-bold tracking-wider group-hover:text-[#2D6A4F] transition duration-300">Farm Managers</div>
-              <div className="text-xl font-bold text-primary font-serif mt-0.5 flex items-center gap-1.5">
-                <span>{stats?.totalManagers}</span>
-                <span className="text-[10px] font-mono font-bold text-emerald-600 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition duration-300">→ VIEW</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-card p-4.5 rounded-2xl border border-border shadow-premium flex items-center gap-3">
-          <div className="p-2.5 bg-amber-500/10 rounded-2xl text-[#D4A017]">
-            <Sprout className="h-5.5 w-5.5" />
-          </div>
-          <div>
-            <div className="text-[9px] font-mono uppercase text-muted-foreground font-bold tracking-wider">Allocated plots</div>
-            <div className="text-lg font-bold text-primary font-serif mt-0.5">{stats?.totalPlotsCount} <span className="text-xs text-muted-foreground">/ {stats?.totalFarms} Farms</span></div>
-          </div>
-        </div>
-
-        <div className="bg-card p-4.5 rounded-2xl border border-border shadow-premium flex items-center gap-3">
-          <div className="p-2.5 bg-[#D4A017]/10 rounded-2xl text-[#D4A017]">
-            <DollarSign className="h-5.5 w-5.5" />
-          </div>
-          <div>
-            <div className="text-[9px] font-mono uppercase text-muted-foreground font-bold tracking-wider">Invested Capital</div>
-            <div className="text-lg font-bold text-primary font-serif mt-0.5">₦{stats?.totalInvestment?.toLocaleString()}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Farms Section */}
-      <div className="space-y-4">
-        <h2 className="font-sans font-extrabold text-xs text-muted-foreground uppercase tracking-wider font-mono">Farms</h2>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {farms.map(farm => (
-              <div 
-                key={farm.id}
-                onClick={() => onSelectFarm(farm.id)}
-                className="bg-card rounded-3xl overflow-hidden border border-border shadow-premium hover:shadow-[#2D6A4F]/15 hover:border-[#2D6A4F]/25 transition-all duration-300 cursor-pointer group"
+      <div className="order-1">
+        <PageTitle
+          title="Overview"
+          subtitle={todayLabel()}
+          actions={
+            <>
+              <button
+                onClick={() => openTool('wizard')}
+                className="h-11 px-4 rounded-lg border border-input bg-card text-sm font-semibold text-foreground hover:bg-muted/60 transition cursor-pointer"
               >
-                <div className="relative h-40 bg-muted overflow-hidden">
-                  <img src={farm.coverImage} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
-                  <div className="absolute top-3 left-3 z-10">
-                    <button
-                      onClick={(e) => handleQuickEditFarm(farm, e)}
-                      className="bg-white/95 hover:bg-white text-primary py-1 px-2 rounded-lg shadow-md border border-[#1B4332]/10 cursor-pointer transition flex items-center gap-1 text-[9px] font-bold font-sans"
-                    >
-                      <Edit className="h-2.5 w-2.5 text-[#2D6A4F]" />
-                      <span>Edit Estate</span>
-                    </button>
+                Import spreadsheet
+              </button>
+              <div className="relative" ref={newMenuRef}>
+                <button
+                  id="admin-new-menu"
+                  onClick={() => setIsNewMenuOpen(o => !o)}
+                  aria-haspopup="menu"
+                  aria-expanded={isNewMenuOpen}
+                  className="h-11 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold flex items-center gap-2 hover:opacity-90 transition cursor-pointer"
+                >
+                  New <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                </button>
+                {isNewMenuOpen && (
+                  <div role="menu" aria-labelledby="admin-new-menu" className="absolute right-0 mt-2 w-60 rounded-lg border border-border bg-popover shadow-lg py-1 z-30">
+                    {NEW_MENU.map(item => (
+                      <button
+                        key={item.label}
+                        role="menuitem"
+                        onClick={() => {
+                          if (item.tab) openTool(item.tab);
+                          else {
+                            setIsNewMenuOpen(false);
+                            window.dispatchEvent(new CustomEvent('open-quick-action', { detail: item.quickAction }));
+                          }
+                        }}
+                        className="w-full text-left px-4 min-h-[40px] text-sm text-popover-foreground hover:bg-muted cursor-pointer"
+                      >
+                        {item.label}
+                      </button>
+                    ))}
                   </div>
-                  <div className="absolute top-3 right-3 bg-[#1B4332] text-white text-[9px] uppercase font-bold font-mono px-3 py-1 rounded-full border border-[#52B788]/20 shadow-sm">
-                    Active
-                  </div>
-                </div>
-                <div className="p-6">
-                  <h3 className="font-serif font-bold text-primary text-base group-hover:text-[#2D6A4F] transition">{farm.name}</h3>
-                  <p className="text-xs text-muted-foreground mt-1 font-sans">{farm.location}, {farm.state}</p>
-                  
-                  <div className="mt-4 pt-3 border-t border-border space-y-2">
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                      <span className="text-muted-foreground font-bold">Plots: <b className="text-foreground">{farm.totalPlots}</b></span>
-                      <span className="text-muted-foreground font-bold">Owners: <b className="text-foreground">{farm.investorCount ?? 0}</b></span>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-3 text-xs pt-1">
-                      <span className="text-muted-foreground font-bold">
-                        Invested: <b className="text-success">₦{(farm.totalInvestmentReceived ?? 0).toLocaleString()}</b>
-                      </span>
-                      <span className="text-[#2D6A4F] font-bold flex items-center gap-1 group-hover:underline">
-                        Open farm <ArrowRight className="h-3 w-3" />
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                )}
               </div>
-          ))}
-        </div>
+            </>
+          }
+        />
       </div>
 
-      {/* Administrative Controls Tab Area */}
-      <div className="bg-card rounded-3xl border border-border shadow-premium overflow-hidden">
-          
-          {/* Internal tab selector */}
-          <div className="flex border-b border-border bg-muted/40 overflow-x-auto">
-            <button
-              onClick={() => setActiveFormTab('wizard')}
-              className={`px-4 py-3.5 text-[11px] font-mono font-bold uppercase tracking-wider border-b-2 flex items-center gap-1.5 cursor-pointer transition-all duration-200 shrink-0 ${
-                activeFormTab === 'wizard' 
-                  ? 'border-[#2D6A4F] text-emerald-800 bg-emerald-50/40 font-black' 
-                  : 'border-transparent text-emerald-600/70 hover:text-primary'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-emerald-600 animate-pulse" />
-              <span>Import investors</span>
-            </button>
+      {(() => {
+        const attention = stats?.attention;
+        const due = attention?.dueThisMonth;
+        const overdue = attention?.overdue;
+        const noManager: { id: string; name: string }[] = attention?.farmsWithoutManager || [];
+        const noDocs: { id: string; name: string }[] = attention?.farmsWithoutDocuments || [];
+        const updates: any[] = stats?.recentUpdates || [];
+        const names = (list: { name: string }[]) => list.map(f => f.name).join(', ');
+        const items: { title: string; detail: string; action: string; onClick: () => void }[] = [];
+        if (overdue?.count) items.push({
+          title: `${overdue.count} ${overdue.count === 1 ? 'payout is' : 'payouts are'} overdue`,
+          detail: `${formatNaira(overdue.amount)} in total.`,
+          action: 'Review payouts',
+          onClick: () => onNavigate?.('financials')
+        });
+        if (due?.count) items.push({
+          title: `${due.count} ${due.count === 1 ? 'payout' : 'payouts'} due on ${shortDate(due.nextDate)}`,
+          detail: `${formatNaira(due.amount)} in total, still pending.`,
+          action: 'Review payouts',
+          onClick: () => onNavigate?.('financials')
+        });
+        if (noDocs.length) items.push({
+          title: noDocs.length === 1 ? `No documents for ${noDocs[0].name}` : `${noDocs.length} estates have no documents`,
+          detail: noDocs.length === 1 ? 'Its owners have no contract or certificate to download.' : names(noDocs),
+          action: 'Upload a document',
+          onClick: () => openTool('document')
+        });
+        if (noManager.length) items.push({
+          title: noManager.length === 1 ? `${noManager[0].name} has no manager` : `${noManager.length} estates have no manager`,
+          detail: noManager.length === 1 ? 'Nobody can post updates for its owners.' : names(noManager),
+          action: 'Assign a manager',
+          onClick: () => openTool('assign')
+        });
 
-            <button
-              onClick={() => setActiveFormTab('payout')}
-              className={`px-4 py-3.5 text-[11px] font-mono font-bold uppercase tracking-wider border-b-2 flex items-center gap-1.5 cursor-pointer transition-all duration-200 shrink-0 ${
-                activeFormTab === 'payout' 
-                  ? 'border-[#1B4332] text-primary bg-card font-black' 
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <TrendingUp className="h-3.5 w-3.5" />
-              <span>Financial summary</span>
-            </button>
+        return (
+          <div className="order-3 flex flex-col gap-6">
+            <FigureRow
+              id="admin-dashboard-stats-section"
+              label="Summary"
+              figures={[
+                {
+                  label: 'Invested by clients',
+                  value: formatNaira(stats?.totalActiveInvestmentAmount ?? stats?.totalInvestment ?? 0),
+                  note: `Across ${stats?.totalActiveInvestmentCount ?? stats?.totalPlotsCount ?? 0} farms`
+                },
+                due?.count
+                  ? { label: 'Due this month', value: formatNaira(due.amount), note: `${due.count} ${due.count === 1 ? 'payout' : 'payouts'} on ${shortDate(due.nextDate)}`, highlight: true }
+                  : { label: 'Due this month', value: formatNaira(0), note: 'No payouts due' },
+                {
+                  label: 'Investors',
+                  value: stats?.totalInvestors ?? 0,
+                  note: `${stats?.totalManagers ?? 0} farm ${stats?.totalManagers === 1 ? 'manager' : 'managers'}`
+                },
+                {
+                  label: 'Estates',
+                  value: stats?.totalFarms ?? 0,
+                  note: stats?.totalActiveFarms === stats?.totalFarms ? (stats?.totalFarms === 2 ? 'Both active' : 'All active') : `${stats?.totalActiveFarms ?? 0} active`
+                }
+              ]}
+            />
 
-            <button
-              onClick={() => setActiveFormTab('document')}
-              className={`px-4 py-3.5 text-[11px] font-mono font-bold uppercase tracking-wider border-b-2 flex items-center gap-1.5 cursor-pointer transition-all duration-200 shrink-0 ${
-                activeFormTab === 'document' 
-                  ? 'border-[#1B4332] text-primary bg-card font-black' 
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <FileText className="h-3.5 w-3.5" />
-              <span>Upload document</span>
-            </button>
+            <div className="grid grid-cols-1 xl:grid-cols-5 gap-6 items-start">
+              <div className="xl:col-span-3 flex flex-col gap-6 min-w-0">
+                <section aria-labelledby="estates-heading" className="flex flex-col gap-3">
+                  <SectionHeading id="estates-heading" title="Estates" action={onNavigate ? { label: 'Estates and owners', onClick: () => onNavigate('ownership') } : undefined} />
+                  <div className="rounded-xl border border-border bg-card overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="bg-muted/60 text-xs text-muted-foreground">
+                          <th scope="col" className="text-left font-semibold px-4 py-3">Estate</th>
+                          <th scope="col" className="text-right font-semibold px-4 py-3">Owners</th>
+                          <th scope="col" className="text-right font-semibold px-4 py-3">Invested</th>
+                          <th scope="col" className="text-left font-semibold px-4 py-3">Status</th>
+                          <th scope="col" className="px-4 py-3"><span className="sr-only">Actions</span></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {farms.length === 0 && (
+                          <tr><td colSpan={5} className="px-4 py-6 text-muted-foreground">No estates yet. Use New → Estate to add one.</td></tr>
+                        )}
+                        {farms.map(farm => (
+                          <tr key={farm.id} className="hover:bg-muted/40">
+                            <th scope="row" className="text-left font-normal px-4 py-3">
+                              <button onClick={() => onSelectFarm(farm.id)} className="text-left cursor-pointer">
+                                <span className="block font-semibold text-foreground hover:underline">{farm.name}</span>
+                                <span className="block text-[13px] text-muted-foreground">{[farm.location, farm.state].filter(Boolean).join(', ')}</span>
+                              </button>
+                            </th>
+                            <td className="text-right px-4 py-3">{farm.investorCount ?? 0}</td>
+                            <td className="text-right px-4 py-3 font-semibold whitespace-nowrap">{formatNaira(farm.totalInvestmentReceived ?? 0)}</td>
+                            <td className="px-4 py-3">
+                              <span className={`text-[13px] font-semibold ${farm.isActive !== false ? 'text-success' : 'text-muted-foreground'}`}>
+                                {farm.isActive !== false ? 'Active' : 'Inactive'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <button onClick={e => handleQuickEditFarm(farm, e)} className="text-[13px] font-semibold text-primary hover:underline cursor-pointer min-h-[32px]">
+                                Edit
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
 
-            <button
-              onClick={() => setActiveFormTab('user')}
-              className={`px-4 py-3.5 text-[11px] font-mono font-bold uppercase tracking-wider border-b-2 flex items-center gap-1.5 cursor-pointer transition-all duration-200 shrink-0 ${
-                activeFormTab === 'user' 
-                  ? 'border-[#2D6A4F] text-[#2D6A4F] bg-emerald-50/40 font-black' 
-                  : 'border-transparent text-muted-foreground hover:text-[#2D6A4F] hover:border-[#2D6A4F]/30'
-              }`}
-            >
-              <UserPlus className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Add account</span>
-            </button>
+                <section aria-labelledby="admin-updates-heading" className="flex flex-col gap-3">
+                  <SectionHeading id="admin-updates-heading" title="Recent farm updates" />
+                  <ListPanel>
+                    {updates.length === 0 ? (
+                      <p className="p-5 text-sm text-muted-foreground">No updates posted yet.</p>
+                    ) : (
+                      updates.map(u => (
+                        <button key={u.id} onClick={() => onSelectFarm(u.farmId)} className="w-full text-left px-5 py-4 hover:bg-muted/40 cursor-pointer">
+                          <div className="text-xs text-muted-foreground">{[u.farmName, u.postedByName, shortDate(u.createdAt)].filter(Boolean).join(' · ')}</div>
+                          <div className="mt-1 text-[15px] font-semibold text-foreground">{u.title}</div>
+                        </button>
+                      ))
+                    )}
+                  </ListPanel>
+                </section>
+              </div>
 
-            <button
-              onClick={() => setActiveFormTab('plot')}
-              className={`px-4 py-3.5 text-[11px] font-mono font-bold uppercase tracking-wider border-b-2 flex items-center gap-1.5 cursor-pointer transition-all duration-200 shrink-0 ${
-                activeFormTab === 'plot' 
-                  ? 'border-[#1B4332] text-primary bg-card font-black' 
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Sprout className="h-3.5 w-3.5" />
-              <span>Add plot</span>
-            </button>
+              <section aria-labelledby="attention-heading" className="xl:col-span-2 flex flex-col gap-3 min-w-0">
+                <SectionHeading id="attention-heading" title="Needs attention" />
+                <ListPanel>
+                  {items.length === 0 ? (
+                    <p className="p-5 text-sm text-muted-foreground">Nothing needs your attention right now.</p>
+                  ) : (
+                    items.map(item => (
+                      <div key={item.title} className="px-5 py-4 flex flex-col gap-1.5">
+                        <div className="text-sm font-semibold text-foreground">{item.title}</div>
+                        <div className="text-[13px] text-muted-foreground">{item.detail}</div>
+                        <button onClick={item.onClick} className="self-start text-sm font-semibold text-primary hover:underline cursor-pointer min-h-[32px]">
+                          {item.action} →
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </ListPanel>
+              </section>
+            </div>
+          </div>
+        );
+      })()}
 
+      {activeFormTab && (
+        <div id="admin-actions-section" className="order-2 scroll-mt-6 rounded-xl border border-border bg-card overflow-hidden">
+          <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-border">
+            <h2 className="text-base font-semibold text-foreground">{TOOL_TITLES[activeFormTab]}</h2>
             <button
-              onClick={() => setActiveFormTab('assign')}
-              className={`px-4 py-3.5 text-[11px] font-mono font-bold uppercase tracking-wider border-b-2 flex items-center gap-1.5 cursor-pointer transition-all duration-200 shrink-0 ${
-                activeFormTab === 'assign' 
-                  ? 'border-[#1B4332] text-primary bg-card font-black' 
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
+              onClick={() => setActiveFormTab(null)}
+              className="h-9 px-3 rounded-lg text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
             >
-              <Briefcase className="h-3.5 w-3.5" />
-              <span>Assign Managers</span>
-            </button>
-
-            <button
-              onClick={() => setActiveFormTab('farms')}
-              className={`px-4 py-3.5 text-[11px] font-mono font-bold uppercase tracking-wider border-b-2 flex items-center gap-1.5 cursor-pointer transition-all duration-200 shrink-0 ${
-                activeFormTab === 'farms' 
-                  ? 'border-[#1B4332] text-primary bg-card font-black' 
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Layers className="h-3.5 w-3.5" />
-              <span>Manage Estates</span>
-            </button>
-
-            <button
-              id="tab-sys-settings"
-              onClick={() => setActiveFormTab('settings')}
-              className={`px-4 py-3.5 text-[11px] font-mono font-bold uppercase tracking-wider border-b-2 flex items-center gap-1.5 cursor-pointer transition-all duration-200 shrink-0 ${
-                activeFormTab === 'settings' 
-                  ? 'border-[#1B4332] text-primary bg-card font-black' 
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Settings className="h-3.5 w-3.5 text-[#2D6A4F]" />
-              <span>System Settings</span>
+              Close
             </button>
           </div>
-
           <div className="p-6">
             
             {/* UNIFIED SETUP WIZARD */}
@@ -3018,7 +2641,7 @@ export default function AdminDashboard({ user, token, onSelectFarm, onSelectInve
 
           </div>
         </div>
-
+      )}
     </div>
   );
 }

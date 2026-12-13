@@ -26,23 +26,7 @@ import PrivacyAcknowledgeModal from './components/PrivacyAcknowledgeModal';
 import PrivacyCenter from './components/PrivacyCenter';
 import OwnershipOverview from './components/OwnershipOverview';
 import { User, UserRole } from './types';
-import { 
-  Sprout, 
-  HelpCircle, 
-  ShieldAlert, 
-  FolderGit2, 
-  BookOpen, 
-  FileCheck, 
-  Settings,
-  Terminal,
-  Heart,
-  ExternalLink,
-  Menu,
-  X,
-  Sun,
-  Moon,
-  Smartphone
-} from 'lucide-react';
+import { Sprout, ShieldAlert, ExternalLink, Menu, X, Smartphone } from 'lucide-react';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -89,6 +73,13 @@ export default function App() {
   const triggerRefreshSignal = () => setRefreshSignal((prev) => prev + 1);
 
   const [isTourOpen, setIsTourOpen] = useState<boolean>(false);
+
+  const handleNavigate = (tab: string) => {
+    setSelectedFarmId(null);
+    setSelectedInvestorId(null);
+    setActiveTab(tab);
+    window.scrollTo({ top: 0 });
+  };
 
   // Auto-launch tour for new investors and register manual trigger listener
   useEffect(() => {
@@ -353,7 +344,7 @@ export default function App() {
       )}
       
       {/* Mobile Top Navigation Headbar */}
-      <header id="mobile-top-bar" className="lg:hidden flex items-center justify-between bg-[#143427] text-white py-3 px-4 sticky top-0 z-30 shadow-md">
+      <header id="mobile-top-bar" className="lg:hidden flex items-center justify-between bg-[#143427] text-white py-2 px-4 sticky top-0 z-30">
         <div className="flex items-center gap-2">
           <button
             id="mobile-menu-toggle"
@@ -367,25 +358,12 @@ export default function App() {
           </button>
           
           <div className="flex items-center gap-2 select-none">
-            <Sprout className="h-5 w-5 text-[#52B788]" />
-            <span className="font-serif font-bold text-base tracking-wide text-white">{portalSettings?.logoText || 'Adubiaro'}</span>
+            <Sprout className="h-5 w-5 text-[#74c69d]" aria-hidden="true" />
+            <span className="font-bold text-base text-white">{portalSettings?.logoText || 'Adubiaro Farms'}</span>
           </div>
         </div>
         
-        <div className="flex items-center gap-3">
-          {/* Mobile Theme Toggle Button */}
-          <button
-            id="mobile-theme-toggle"
-            onClick={() => setIsDarkMode(!isDarkMode)}
-            className="p-1.5 hover:bg-white/10 rounded-xl text-gray-300 hover:text-[#52B788] transition cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center"
-            title="Toggle Light/Dark Theme"
-          >
-            {isDarkMode ? <Sun className="h-5 w-5 text-[#52B788]" /> : <Moon className="h-5 w-5 text-gray-300" />}
-          </button>
-          
-          <div className="text-[9px] font-mono tracking-wider bg-white/5 border border-white/10 px-2.5 py-1.5 rounded-full uppercase text-[#52B788] font-bold">
-            {currentUser.role.split('_').join(' ')}
-          </div>
+        <div className="flex items-center">
           <NotificationBell user={currentUser} token={authToken} refreshSignal={refreshSignal} />
         </div>
       </header>
@@ -403,9 +381,7 @@ export default function App() {
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         setActiveTab={(tab) => {
-          setSelectedFarmId(null);
-          setSelectedInvestorId(null);
-          setActiveTab(tab);
+          handleNavigate(tab);
           setIsSidebarOpen(false);
         }} 
         onLogout={handleLogout} 
@@ -414,8 +390,9 @@ export default function App() {
           setIsChangePasswordOpen(true);
         }}
         logoText={portalSettings?.logoText}
-        deferredPrompt={deferredPrompt}
         onInstallApp={handleInstallApp}
+        isDarkMode={isDarkMode}
+        onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
       />
 
       {/* Mobile Sidebar backdrop */}
@@ -428,8 +405,8 @@ export default function App() {
       )}
 
       {/* Main Container workspace */}
-      <div className="flex-1 lg:pl-[280px] w-full min-h-screen">
-        <main id="main-content" className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-8 pb-20 w-full">
+      <div className="flex-1 lg:pl-[240px] w-full min-h-screen">
+        <main id="main-content" className="p-4 sm:p-6 lg:px-10 lg:py-8 max-w-[1200px] space-y-6 pb-16 w-full">
         
         {/* Mobile Global Search Bar */}
         <div id="mobile-search-container" className="lg:hidden w-full">
@@ -441,44 +418,17 @@ export default function App() {
           />
         </div>
 
-        {/* Desktop Top Header Bar with Live Alerts */}
-        <div className="hidden lg:flex justify-between items-center bg-white dark:bg-stone-900 border border-[#2D6A4F]/10 dark:border-stone-800 px-6 py-4.5 rounded-3xl shadow-premium transition-colors duration-300">
-          <div>
-            <span className="text-[10px] font-mono font-bold text-[#2D6A4F]/60 dark:text-[#52B788]/60 uppercase tracking-widest">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-            <h2 className="font-serif font-extrabold text-[#1B4332] dark:text-[#52B788] text-xl mt-0.5 animate-fade-in">Welcome back, {currentUser.name}</h2>
-          </div>
-
-          <div id="global-search-container" className="flex-1 max-w-md mx-6">
-            <GlobalSearch 
-              token={authToken} 
-              user={currentUser} 
-              onSelectFarm={handleSelectFarm} 
-              setActiveTab={setActiveTab} 
+        {/* Desktop top bar: search and notifications */}
+        <div className="hidden lg:flex items-center justify-end gap-3">
+          <div id="global-search-container" className="w-full max-w-sm">
+            <GlobalSearch
+              token={authToken}
+              user={currentUser}
+              onSelectFarm={handleSelectFarm}
+              setActiveTab={setActiveTab}
             />
           </div>
-
-          <div className="flex items-center gap-5">
-            <div className="text-right">
-              <p className="text-xs font-extrabold text-gray-700 dark:text-stone-300">{currentUser.email}</p>
-              <div className="flex items-center justify-end gap-1.5 mt-0.5">
-                <span className="h-1.5 w-1.5 bg-emerald-500 rounded-full animate-pulse" />
-                <p className="text-[9.5px] font-mono text-[#2D6A4F] dark:text-[#52B788]/85 uppercase font-bold tracking-wider">{currentUser.role.split('_').join(' ')} Profile</p>
-              </div>
-            </div>
-            <div className="h-8 w-px bg-gray-150 dark:bg-stone-800" />
-            
-            {/* Desktop Theme Toggle Button */}
-            <button
-              id="desktop-theme-toggle"
-              onClick={() => setIsDarkMode(!isDarkMode)}
-              className="p-1.5 bg-stone-50 dark:bg-stone-800/40 hover:bg-[#1B4332]/10 dark:hover:bg-stone-800 rounded-xl text-gray-400 dark:text-stone-300 hover:text-[#1B4332] dark:hover:text-[#52B788] transition cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center border border-gray-150 dark:border-stone-800"
-              title="Toggle Light/Dark Theme"
-            >
-              {isDarkMode ? <Sun className="h-5 w-5 text-[#52B788]" /> : <Moon className="h-5 w-5" />}
-            </button>
-
-            <NotificationBell user={currentUser} token={authToken} refreshSignal={refreshSignal} />
-          </div>
+          <NotificationBell user={currentUser} token={authToken} refreshSignal={refreshSignal} />
         </div>
 
         {/* Dynamic workspace router */}
@@ -488,6 +438,7 @@ export default function App() {
               <AdminDashboard 
                 user={currentUser} 
                 token={authToken} 
+                onNavigate={handleNavigate}
                 onSelectFarm={handleSelectFarm}
                 onSelectInvestor={(investorId) => handleSelectInvestor(investorId, 'dashboard')}
                 triggerRefreshSignal={triggerRefreshSignal}
@@ -507,6 +458,7 @@ export default function App() {
               <InvestorDashboard 
                 user={currentUser} 
                 token={authToken} 
+                onOpenPayouts={() => handleNavigate('financials')}
                 onSelectFarm={handleSelectFarm}
                 refreshSignal={refreshSignal}
               />
@@ -655,11 +607,10 @@ export default function App() {
         </main>
       </div>
 
-      {/* Dynamic Role-Based Floating Quick Actions Menu */}
+      {/* Forms for new payouts, accounts, documents and updates; opened from the admin "New" menu */}
       <QuickActions 
         user={currentUser} 
         token={authToken} 
-        onTabChange={setActiveTab} 
         onRefresh={triggerRefreshSignal} 
       />
 

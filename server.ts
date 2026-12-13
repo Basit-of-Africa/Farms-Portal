@@ -2059,7 +2059,48 @@ app.get('/api/admin/system-stats', requireAuth, (req, res) => {
     }
   });
 
+  // Things an admin should act on, shown under "Needs attention"
+  const todayStr = now.toISOString().slice(0, 10);
+  const unpaid = db.financials.filter(fin => fin.status !== FinancialStatus.PAID);
+  const dueThisMonth = unpaid.filter(fin => {
+    const d = new Date(fin.payoutDate);
+    return !isNaN(d.getTime()) && d.getFullYear() === curYear && d.getMonth() === curMonth && fin.payoutDate >= todayStr;
+  });
+  const overdue = unpaid.filter(fin => fin.status === FinancialStatus.OVERDUE || (fin.payoutDate && fin.payoutDate < todayStr));
+  const nextDueDate = dueThisMonth.map(f => f.payoutDate).sort()[0] || null;
+  const sumOf = (list: typeof db.financials) => list.reduce((s, f) => s + (Number(f.payoutAmount) || 0), 0);
+
+  const activeFarms = db.farms.filter(f => f.isActive !== false);
+  const farmHasOwners = (farmId: string) =>
+    db.plots.some(p => p.farmId === farmId && db.investorPlots.some(ip => ip.plotId === p.id && ip.isActive !== false));
+  const farmsWithoutManager = activeFarms
+    .filter(f => !db.assignments.some(a => a.farmId === f.id && a.isActive !== false))
+    .map(f => ({ id: f.id, name: f.name }));
+  const farmsWithoutDocuments = activeFarms
+    .filter(f => farmHasOwners(f.id) && !db.documents.some(d => d.farmId === f.id))
+    .map(f => ({ id: f.id, name: f.name }));
+
+  const recentUpdates = db.updates
+    .filter(u => u.isPublished)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 3)
+    .map(u => ({
+      id: u.id,
+      farmId: u.farmId,
+      farmName: db.farms.find(f => f.id === u.farmId)?.name || '',
+      title: u.title,
+      postedByName: u.postedByName,
+      createdAt: u.createdAt
+    }));
+
   res.json({
+    attention: {
+      dueThisMonth: { count: dueThisMonth.length, amount: sumOf(dueThisMonth), nextDate: nextDueDate },
+      overdue: { count: overdue.length, amount: sumOf(overdue) },
+      farmsWithoutManager,
+      farmsWithoutDocuments
+    },
+    recentUpdates,
     totalInvestors,
     totalManagers,
     totalFarms,
@@ -2376,9 +2417,46 @@ app.get('/api/investor/portfolio', requireAuth, (req, res) => {
     .filter(fin => fin.status !== FinancialStatus.PAID)
     .reduce((sum, fin) => sum + (Number(fin.payoutAmount) || 0), 0);
 
+  // Payouts grouped by period, newest first, for the dashboard's payout list
+  const payoutGroups = new Map<string, { period: string; year: number; amount: number; date: string; status: string; farmCount: number }>();
+  for (const fin of myFinancials) {
+    const key = `${fin.year}-${fin.period}`;
+    const group = payoutGroups.get(key) || { period: fin.period, year: fin.year, amount: 0, date: fin.payoutDate, status: fin.status, farmCount: 0 };
+    group.amount += Number(fin.payoutAmount) || 0;
+    group.farmCount += 1;
+    if (fin.payoutDate > group.date) group.date = fin.payoutDate;
+    // A group is only "paid" once every payout in it is paid
+    if (fin.status !== FinancialStatus.PAID) group.status = fin.status;
+    payoutGroups.set(key, group);
+  }
+  const payouts = Array.from(payoutGroups.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const nextPayout = payouts
+    .filter(p => p.status !== FinancialStatus.PAID)
+    .sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0] || null;
+
+  const myFarmIds = new Set(farms.map(f => f.id));
+  const recentUpdates = db.updates
+    .filter(u => u.isPublished && myFarmIds.has(u.farmId))
+    .filter(u => !u.targetInvestorIds || u.targetInvestorIds.length === 0 || u.targetInvestorIds.includes(user.id))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 3)
+    .map(u => ({
+      id: u.id,
+      farmId: u.farmId,
+      farmName: db.farms.find(f => f.id === u.farmId)?.name || '',
+      title: u.title,
+      body: u.body,
+      updateType: u.updateType,
+      postedByName: u.postedByName,
+      createdAt: u.createdAt
+    }));
+
   res.json({
     farms,
     holdings,
+    payouts: payouts.slice(0, 4),
+    nextPayout,
+    recentUpdates,
     summary: {
       totalFarms: farms.length,
       totalPlots: holdings.length,

@@ -1,28 +1,24 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import React, { useEffect, useMemo, useState } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
-import { Sprout, MapPin, Wallet, Ruler, TrendingUp, Clock, ChevronRight, HelpCircle, FileText } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { User as UserType, Farm } from '../types';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
-import { Button } from './ui/button';
-import { DataTable } from './ui/data-table';
 import { FormError } from './ui/form';
 import { formatNaira, plotLabel } from '../lib/utils';
+import { FigureRow, ListPanel, PageTitle, SectionHeading, shortDate, todayLabel } from './ui/summary';
 
 interface InvestorDashboardProps {
   user: UserType;
   token: string;
   onSelectFarm: (farmId: string) => void;
+  onOpenPayouts?: () => void;
   refreshSignal: number;
 }
 
 interface Holding {
+  id?: string;
   farmId?: string;
   farmName?: string;
+  farmLocation?: string;
+  farmState?: string;
   plotNumber?: string;
   cropType?: string;
   investmentAmount?: number;
@@ -30,6 +26,26 @@ interface Holding {
   sizeUnit?: string;
   contractRef?: string;
   startDate?: string;
+}
+
+interface PayoutGroup {
+  period: string;
+  year: number;
+  amount: number;
+  date: string;
+  status: string;
+  farmCount: number;
+}
+
+interface FarmUpdateSummary {
+  id: string;
+  farmId: string;
+  farmName: string;
+  title: string;
+  body: string;
+  updateType: string;
+  postedByName: string;
+  createdAt: string;
 }
 
 const unitLabel = (n: number, unit: string) => `${Number(n.toFixed(2))} ${unit}${n === 1 ? '' : 's'}`;
@@ -45,26 +61,23 @@ function landSummary(holdings: Holding[]): string {
   return [...totals.entries()].map(([unit, n]) => unitLabel(n, unit)).join(' · ');
 }
 
-function Stat({ icon: Icon, label, value, note, tone = 'primary' }: { icon: any; label: string; value: React.ReactNode; note?: React.ReactNode; tone?: 'primary' | 'gold' | 'success' }) {
-  const toneClass = tone === 'gold' ? 'bg-gold/10 text-gold' : tone === 'success' ? 'bg-success/10 text-success' : 'bg-primary/10 text-primary';
-  return (
-    <Card className="p-5 flex items-center gap-4">
-      <div className={`p-3 rounded-2xl ${toneClass}`}>
-        <Icon className="h-6 w-6" aria-hidden="true" />
-      </div>
-      <div className="min-w-0">
-        <div className="text-sm text-muted-foreground">{label}</div>
-        <div className="text-xl font-bold text-foreground mt-0.5 break-words">{value}</div>
-        {note && <div className="text-xs text-muted-foreground mt-0.5">{note}</div>}
-      </div>
-    </Card>
-  );
-}
+const STATUS_STYLES: Record<string, { label: string; className: string }> = {
+  paid: { label: 'Paid', className: 'text-success' },
+  pending: { label: 'Pending', className: 'text-warning' },
+  partial: { label: 'Part paid', className: 'text-warning' },
+  overdue: { label: 'Overdue', className: 'text-destructive' }
+};
 
-export default function InvestorDashboard({ user, token, onSelectFarm, refreshSignal }: InvestorDashboardProps) {
+const periodLabel = (p: PayoutGroup) => (p.period === 'annual' ? `${p.year} annual` : `${p.period} ${p.year}`);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export default function InvestorDashboard({ token, onSelectFarm, onOpenPayouts, refreshSignal }: InvestorDashboardProps) {
   const [farms, setFarms] = useState<Farm[]>([]);
   const [holdings, setHoldings] = useState<Holding[]>([]);
-  const [summary, setSummary] = useState<{ totalCapital: number; totalPaidReturns: number; totalPendingReturns: number } | null>(null);
+  const [payouts, setPayouts] = useState<PayoutGroup[]>([]);
+  const [nextPayout, setNextPayout] = useState<PayoutGroup | null>(null);
+  const [updates, setUpdates] = useState<FarmUpdateSummary[]>([]);
+  const [summary, setSummary] = useState<{ totalCapital: number; totalPaidReturns: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,6 +91,9 @@ export default function InvestorDashboard({ user, token, onSelectFarm, refreshSi
         const data = await res.json();
         setFarms(data.farms || []);
         setHoldings(data.holdings || []);
+        setPayouts(data.payouts || []);
+        setNextPayout(data.nextPayout || null);
+        setUpdates(data.recentUpdates || []);
         setSummary(data.summary || null);
       } catch (err: any) {
         setError(err.message);
@@ -87,123 +103,131 @@ export default function InvestorDashboard({ user, token, onSelectFarm, refreshSi
     })();
   }, [token, refreshSignal]);
 
-  const totalInvested = summary?.totalCapital ?? holdings.reduce((s, h) => s + (Number(h.investmentAmount) || 0), 0);
-  const firstName = user.name.replace(/^(mr|mrs|ms|miss|dr|prof|engr|alh)\.?\s+/i, '').split(' ')[0];
-
-  const columns = useMemo<ColumnDef<Holding>[]>(
-    () => [
-      { accessorKey: 'farmName', header: 'Estate', cell: ({ getValue }) => <span className="font-semibold">{(getValue() as string) || '—'}</span> },
-      { accessorKey: 'plotNumber', header: 'Farm no.', cell: ({ getValue }) => <span className="font-mono text-xs whitespace-nowrap">{plotLabel(getValue() as string)}</span> },
-      { accessorKey: 'cropType', header: 'Crop' },
-      {
-        id: 'size',
-        header: 'Size of farm',
-        accessorFn: h => Number(h.sizeHectares) || 0,
-        cell: ({ row }) => <span className="whitespace-nowrap">{unitLabel(Number(row.original.sizeHectares) || 0, row.original.sizeUnit || 'acre')}</span>
-      },
-      {
-        accessorKey: 'investmentAmount',
-        header: 'Invested',
-        cell: ({ getValue }) => <span className="font-semibold whitespace-nowrap">{formatNaira(getValue() as number)}</span>
-      },
-      {
-        accessorKey: 'startDate',
-        header: 'Since',
-        cell: ({ getValue }) => <span className="whitespace-nowrap">{getValue() ? new Date(getValue() as string).toLocaleDateString() : '—'}</span>
-      },
-      { accessorKey: 'contractRef', header: 'Contract', cell: ({ getValue }) => <span className="font-mono text-xs text-muted-foreground whitespace-nowrap">{(getValue() as string) || '—'}</span> }
-    ],
-    []
-  );
-
   if (loading) {
     return (
       <div className="flex items-center justify-center p-12 min-h-[400px]" role="status" aria-label="Loading your portfolio">
-        <div className="animate-spin rounded-full h-10 w-10 border-4 border-primary border-t-transparent" />
+        <div className="animate-spin rounded-full h-8 w-8 border-[3px] border-primary border-t-transparent" />
       </div>
     );
   }
 
+  const totalInvested = summary?.totalCapital ?? holdings.reduce((s, h) => s + (Number(h.investmentAmount) || 0), 0);
+  const earliestStart = holdings.map(h => h.startDate).filter(Boolean).sort()[0];
+  const sinceLabel = earliestStart
+    ? `Since ${new Date(earliestStart).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`
+    : undefined;
+
   return (
-    <div id="investor-dashboard-container" className="flex flex-col gap-8">
+    <div id="investor-dashboard-container" className="flex flex-col gap-6">
+      <PageTitle title="Overview" subtitle={todayLabel()} />
       <FormError message={error} />
 
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F291E] via-[#1B4332] to-[#2D6A4F] p-8 md:p-10 text-white shadow-premium">
-        <Sprout className="pointer-events-none absolute -right-10 -bottom-10 h-72 w-72 opacity-[0.06]" aria-hidden="true" />
-        <div className="relative max-w-2xl">
-          <h1 className="font-bold text-2xl md:text-3xl">Welcome back, {firstName}</h1>
-          <p className="mt-2 text-base text-white/80">
-            Here is an overview of your farm investments: your plots, what you have invested and the returns paid to you.
-          </p>
-          <Button
-            variant="outline"
-            className="mt-5 border-white/20 bg-white/10 text-white hover:bg-white/20"
-            onClick={() => window.dispatchEvent(new CustomEvent('start-onboarding-tour'))}
-          >
-            <HelpCircle /> Show me around
-          </Button>
+      <FigureRow
+        id="investor-stats-grid"
+        label="Portfolio summary"
+        figures={[
+          { label: 'Total invested', value: formatNaira(totalInvested), note: `${plural(holdings.length, 'farm')} in ${plural(farms.length, 'estate')}` },
+          { label: 'Returns paid to you', value: formatNaira(summary?.totalPaidReturns ?? 0) },
+          nextPayout
+            ? { label: 'Next payout', value: formatNaira(nextPayout.amount), note: `${nextPayout.status === 'overdue' ? 'Was due' : 'Due'} ${shortDate(nextPayout.date)}`, highlight: true }
+            : { label: 'Next payout', value: '—', note: 'None scheduled yet' },
+          { label: 'Land held', value: landSummary(holdings), note: sinceLabel }
+        ]}
+      />
+
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-6 items-start">
+        <div className="xl:col-span-3 flex flex-col gap-6 min-w-0">
+          <section id="investor-plots-table" aria-labelledby="farms-heading" className="flex flex-col gap-3">
+            <SectionHeading id="farms-heading" title="Your farms" />
+            {holdings.length === 0 ? (
+              <ListPanel><p className="p-6 text-sm text-muted-foreground">You don't own a farm yet. Your farms will appear here once they are allocated to you.</p></ListPanel>
+            ) : (
+              <ListPanel>
+                {holdings.map((h, i) => (
+                  <button
+                    key={h.id || i}
+                    onClick={() => h.farmId && onSelectFarm(h.farmId)}
+                    className="w-full text-left flex items-center justify-between gap-4 px-4 sm:px-5 py-3.5 hover:bg-muted/50 transition cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-foreground">
+                        {h.farmName}{plotLabel(h.plotNumber) !== '—' && ` · ${h.plotNumber}`}
+                      </div>
+                      <div className="text-[13px] text-muted-foreground mt-0.5">
+                        {[h.cropType, unitLabel(Number(h.sizeHectares) || 0, h.sizeUnit || 'acre'), h.contractRef].filter(Boolean).join(' · ')}
+                      </div>
+                    </div>
+                    <div className="text-sm font-semibold text-foreground whitespace-nowrap">{formatNaira(h.investmentAmount)}</div>
+                  </button>
+                ))}
+              </ListPanel>
+            )}
+          </section>
+
+          <section aria-labelledby="updates-heading" className="flex flex-col gap-3">
+            <SectionHeading id="updates-heading" title="Latest from the farms" />
+            <ListPanel>
+              {updates.length === 0 ? (
+                <p className="p-5 text-sm text-muted-foreground">No updates yet. Your farm manager's posts will appear here.</p>
+              ) : (
+                updates.map(u => (
+                  <button key={u.id} onClick={() => onSelectFarm(u.farmId)} className="w-full text-left px-4 sm:px-5 py-4 hover:bg-muted/50 transition cursor-pointer">
+                    <div className="text-xs text-muted-foreground">{u.farmName} · {shortDate(u.createdAt)}</div>
+                    <h3 className="mt-1 text-[15px] font-semibold text-foreground">{u.title}</h3>
+                    <p className="mt-1 text-sm text-foreground/80 leading-relaxed line-clamp-2">{u.body}</p>
+                  </button>
+                ))
+              )}
+            </ListPanel>
+          </section>
         </div>
-      </section>
 
-      <section id="investor-stats-grid" aria-label="Portfolio summary" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Stat icon={Wallet} label="Total invested" value={formatNaira(totalInvested)} />
-        <Stat icon={Sprout} label="Your farms" value={holdings.length} note={`in ${farms.length} ${farms.length === 1 ? 'estate' : 'estates'}`} tone="gold" />
-        <Stat icon={Ruler} label="Land held" value={landSummary(holdings)} />
-        <Stat
-          icon={TrendingUp}
-          label="Returns paid to you"
-          value={formatNaira(summary?.totalPaidReturns ?? 0)}
-          note={summary?.totalPendingReturns ? <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {formatNaira(summary.totalPendingReturns)} pending</span> : undefined}
-          tone="success"
-        />
-      </section>
+        <div className="xl:col-span-2 flex flex-col gap-6 min-w-0">
+          <section aria-labelledby="payouts-heading" className="flex flex-col gap-3">
+            <SectionHeading id="payouts-heading" title="Payouts" action={onOpenPayouts ? { label: 'See all', onClick: onOpenPayouts } : undefined} />
+            <ListPanel>
+              {payouts.length === 0 ? (
+                <p className="p-5 text-sm text-muted-foreground">No payouts yet.</p>
+              ) : (
+                payouts.map(p => {
+                  const status = STATUS_STYLES[p.status] || STATUS_STYLES.pending;
+                  return (
+                    <div key={`${p.year}-${p.period}`} className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5">
+                      <div>
+                        <div className="text-sm font-semibold text-foreground">{periodLabel(p)} · {plural(p.farmCount, 'farm')}</div>
+                        <div className="text-[13px] text-muted-foreground">{p.status === 'paid' ? 'Paid' : 'Due'} {shortDate(p.date)}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-sm font-semibold text-foreground">{formatNaira(p.amount)}</div>
+                        <div className={`text-xs font-semibold ${status.className}`}>{status.label}</div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </ListPanel>
+          </section>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        <section id="investor-farms-list" className="xl:col-span-5 flex flex-col gap-4" aria-labelledby="farms-heading">
-          <h2 id="farms-heading" className="font-bold text-lg text-foreground">Your estates</h2>
-          {farms.length === 0 ? (
-            <Card className="p-8 text-center text-sm text-muted-foreground">You don't own a farm in any estate yet. Your farms will appear here once they are allocated to you.</Card>
-          ) : (
-            farms.map(farm => (
+          <section id="investor-farms-list" aria-labelledby="estates-heading" className="flex flex-col gap-3">
+            <SectionHeading id="estates-heading" title="Your estates" />
+            {farms.map(farm => (
               <button
                 key={farm.id}
                 onClick={() => onSelectFarm(farm.id)}
-                className="group text-left rounded-2xl border border-border bg-card shadow-sm overflow-hidden transition hover:shadow-premium-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="w-full text-left flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 sm:px-5 py-4 hover:bg-muted/50 transition cursor-pointer"
               >
-                <div className="relative h-32 bg-muted overflow-hidden">
-                  <img src={farm.coverImage || '/farm-placeholder.svg'} alt="" className="w-full h-full object-cover transition duration-700 group-hover:scale-105" />
+                <div className="min-w-0">
+                  <div className="text-[15px] font-semibold text-foreground">{farm.name}</div>
+                  <div className="text-[13px] text-muted-foreground mt-0.5">
+                    {[farm.location, farm.state].filter(Boolean).join(', ')} · {plural(farm.myPlotsCount ?? 1, 'farm')} · {formatNaira(farm.myTotalInvested ?? 0)}
+                  </div>
+                  <div className="text-sm font-semibold text-primary mt-2">Updates and documents</div>
                 </div>
-                <div className="p-5">
-                  <h3 className="font-bold text-base text-foreground">{farm.name}</h3>
-                  <p className="flex items-center gap-1.5 text-sm text-muted-foreground mt-1">
-                    <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" /> {farm.location}, {farm.state}
-                  </p>
-                  <p className="text-sm mt-3">
-                    {farm.myPlotsCount ?? 1} {(farm.myPlotsCount ?? 1) === 1 ? 'farm' : 'farms'} · {formatNaira(farm.myTotalInvested ?? 0)} invested
-                  </p>
-                  <span className="mt-4 flex items-center justify-between border-t border-border pt-3 text-sm font-semibold text-primary">
-                    See estate updates and documents
-                    <ChevronRight className="h-4 w-4 transition group-hover:translate-x-1" aria-hidden="true" />
-                  </span>
-                </div>
+                <ChevronRight className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
               </button>
-            ))
-          )}
-        </section>
-
-        <section id="investor-plots-table" className="xl:col-span-7 flex flex-col gap-4" aria-labelledby="plots-heading">
-          <h2 id="plots-heading" className="font-bold text-lg text-foreground">Your farms</h2>
-          <DataTable columns={columns} data={holdings} hideSearch={holdings.length < 8} searchPlaceholder="Search your farms…" emptyMessage="No farms yet." />
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-sm"><FileText className="h-4 w-4" /> Your documents</CardTitle>
-              <CardDescription>
-                Contracts, certificates of ownership and survey plans are in each farm's document section. Open a farm to see them.
-              </CardDescription>
-            </CardHeader>
-            <CardContent />
-          </Card>
-        </section>
+            ))}
+          </section>
+        </div>
       </div>
     </div>
   );

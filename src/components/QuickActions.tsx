@@ -28,12 +28,10 @@ import { toast } from './ui/sonner';
 interface QuickActionsProps {
   user: User;
   token: string;
-  onTabChange: (tab: string) => void;
   onRefresh: () => void;
 }
 
-export default function QuickActions({ user, token, onTabChange, onRefresh }: QuickActionsProps) {
-  const [isOpen, setIsOpen] = useState(false);
+export default function QuickActions({ user, token, onRefresh }: QuickActionsProps) {
   const [activeModal, setActiveModal] = useState<'payout' | 'user' | 'document' | 'update' | null>(null);
   
   // Dynamic Option Fetch Lists
@@ -86,18 +84,15 @@ export default function QuickActions({ user, token, onTabChange, onRefresh }: Qu
   const [errorText, setErrorText] = useState<string | null>(null);
   const [successText, setSuccessText] = useState<string | null>(null);
 
-  // References
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  // Autoclose menu on click outside
+  // The forms open from elsewhere in the app, e.g. the admin dashboard's "New" menu:
+  //   window.dispatchEvent(new CustomEvent('open-quick-action', { detail: 'payout' }))
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    const open = (e: Event) => {
+      const kind = (e as CustomEvent).detail;
+      if (kind === 'payout' || kind === 'user' || kind === 'document' || kind === 'update') setActiveModal(kind);
+    };
+    window.addEventListener('open-quick-action', open);
+    return () => window.removeEventListener('open-quick-action', open);
   }, []);
 
   // Fetch Farms whenever user is Admin or Manager
@@ -354,17 +349,6 @@ export default function QuickActions({ user, token, onTabChange, onRefresh }: Qu
     }
   };
 
-  const handleTabShortcut = (tabId: string) => {
-    onTabChange(tabId);
-    setIsOpen(false);
-  };
-
-  const handleManualRefresh = () => {
-    onRefresh();
-    setIsOpen(false);
-    toast.success('Data refreshed.');
-  };
-
   const toggleInvestorCheckbox = (invId: string) => {
     if (selectedInvestorIds.includes(invId)) {
       setSelectedInvestorIds(selectedInvestorIds.filter(id => id !== invId));
@@ -375,222 +359,6 @@ export default function QuickActions({ user, token, onTabChange, onRefresh }: Qu
 
   return (
     <>
-      {/* Floating Menu Trigger Button */}
-      <div className="fixed bottom-6 right-6 z-40" ref={menuRef}>
-        <AnimatePresence>
-          {isOpen && (
-            <motion.div
-              initial={{ opacity: 0, y: 15, scale: 0.9 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 15, scale: 0.9 }}
-              className="absolute bottom-16 right-0 w-[calc(100vw-3rem)] max-w-[288px] bg-card rounded-3xl border border-border shadow-premium overflow-hidden p-3 space-y-1 mb-2"
-            >
-              <div className="px-3 py-2 border-b border-border flex items-center justify-between">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground font-bold">Quick Actions</span>
-                <span className="bg-[#52B788]/15 text-primary text-[9.5px] px-2 py-0.5 rounded-full font-bold uppercase">
-                  {user.role.replace('_', ' ')}
-                </span>
-              </div>
-
-              <div className="py-1.5 space-y-1 max-h-[320px] overflow-y-auto">
-                {/* --- ADMINISTRATOR ACTIONS --- */}
-                {user.role === UserRole.ADMIN && (
-                  <>
-                    <button
-                      onClick={() => { setActiveModal('payout'); setIsOpen(false); }}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-stone-50 flex items-center justify-between text-xs text-foreground cursor-pointer transition group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-2 bg-emerald-50 rounded-lg text-emerald-700 group-hover:bg-emerald-100 transition">
-                          <TrendingUp className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-foreground">Log Payout</p>
-                          <p className="text-[10px] text-muted-foreground font-normal">Record a payout for an investor</p>
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-gray-300" />
-                    </button>
-
-                    <button
-                      onClick={() => { setActiveModal('user'); setIsOpen(false); }}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-stone-50 flex items-center justify-between text-xs text-foreground cursor-pointer transition group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-2 bg-blue-50 rounded-lg text-blue-700 group-hover:bg-blue-100 transition">
-                          <UserPlus className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-foreground">Add Investor</p>
-                          <p className="text-[10px] text-muted-foreground font-normal">Create an account and send login details</p>
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-gray-300" />
-                    </button>
-
-                    <button
-                      onClick={() => { setActiveModal('document'); setIsOpen(false); }}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-stone-50 flex items-center justify-between text-xs text-foreground cursor-pointer transition group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-2 bg-amber-50 rounded-lg text-amber-700 group-hover:bg-amber-100 transition">
-                          <FileUp className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-foreground">Upload document</p>
-                          <p className="text-[10px] text-muted-foreground font-normal">Upload a contract or document</p>
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-gray-300" />
-                    </button>
-
-                    <button
-                      onClick={() => { setActiveModal('update'); setIsOpen(false); }}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-stone-50 flex items-center justify-between text-xs text-foreground cursor-pointer transition group border-t border-border pt-3"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-2 bg-[#52B788]/10 rounded-lg text-primary group-hover:bg-[#52B788]/25 transition">
-                          <Sprout className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-foreground">Post Update</p>
-                          <p className="text-[10px] text-muted-foreground font-normal">Post an update to a farm</p>
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-gray-300" />
-                    </button>
-                  </>
-                )}
-
-                {/* --- FARM MANAGER ACTIONS --- */}
-                {user.role === UserRole.FARM_MANAGER && (
-                  <>
-                    <button
-                      onClick={() => { setActiveModal('update'); setIsOpen(false); }}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-stone-50 flex items-center justify-between text-xs text-foreground cursor-pointer transition group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-2 bg-emerald-50 rounded-lg text-emerald-700 group-hover:bg-emerald-100 transition">
-                          <Sprout className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-foreground">Post update</p>
-                          <p className="text-[10px] text-muted-foreground font-normal">Broadcast soil development updates</p>
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-gray-300" />
-                    </button>
-
-                    <button
-                      onClick={() => { setActiveModal('document'); setIsOpen(false); }}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-stone-50 flex items-center justify-between text-xs text-foreground cursor-pointer transition group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-2 bg-amber-50 rounded-lg text-amber-700 group-hover:bg-amber-100 transition">
-                          <FileUp className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-foreground">Upload Report</p>
-                          <p className="text-[10px] text-muted-foreground font-normal">Push operational documents</p>
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-gray-300" />
-                    </button>
-                  </>
-                )}
-
-                {/* --- INVESTOR ACTIONS --- */}
-                {user.role === UserRole.INVESTOR && (
-                  <>
-                    <button
-                      onClick={() => handleTabShortcut('financials')}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-stone-50 flex items-center justify-between text-xs text-foreground cursor-pointer transition group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-2 bg-emerald-50 rounded-lg text-emerald-700 group-hover:bg-emerald-100 transition">
-                          <CreditCard className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-foreground">View payouts</p>
-                          <p className="text-[10px] text-muted-foreground font-normal">Audit total capitalization and ROI</p>
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-gray-300" />
-                    </button>
-
-                    <button
-                      onClick={() => handleTabShortcut('settings')}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-stone-50 flex items-center justify-between text-xs text-foreground cursor-pointer transition group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-2 bg-muted/50 rounded-lg text-foreground/80 group-hover:bg-stone-100 transition">
-                          <Settings className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-foreground">Verify Profile Security</p>
-                          <p className="text-[10px] text-muted-foreground font-normal">Audit phone, authentication key</p>
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-gray-300" />
-                    </button>
-                  </>
-                )}
-
-                {/* --- SHARED SYSTEM SHORTCUTS --- */}
-                <button
-                  onClick={handleManualRefresh}
-                  className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-stone-50 flex items-center justify-between text-xs text-foreground cursor-pointer transition group border-t border-border pt-3 mt-1.5"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 bg-muted/40 rounded-lg text-primary group-hover:bg-stone-100 transition">
-                      <RefreshCw className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <p className="font-bold text-foreground">Refresh data</p>
-                      <p className="text-[10px] text-muted-foreground font-normal">Refresh data</p>
-                    </div>
-                  </div>
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <button
-          onClick={() => setIsOpen(!isOpen)}
-          className={`w-14 h-14 rounded-full bg-[#1B4332] hover:bg-[#2D6A4F] text-[#52B788] hover:text-white shadow-premium flex items-center justify-center cursor-pointer transition-all duration-300 active:scale-95 border border-[#52B788]/20 group relative overflow-hidden`}
-          aria-label="Quick action menu"
-          id="btn-quick-actions"
-        >
-          {/* Subtle glowing ring */}
-          <div className="absolute inset-0 bg-[#52B788]/10 bg-radial from-[#52B788]/30 via-transparent to-transparent opacity-10 group-hover:opacity-100 transition-all duration-300 scale-95 hover:scale-105 border border-dashed border-[#52B788]/40 rounded-full" />
-          <AnimatePresence mode="wait">
-            {isOpen ? (
-              <motion.div
-                key="close"
-                initial={{ rotate: -90, opacity: 0 }}
-                animate={{ rotate: 0, opacity: 1 }}
-                exit={{ rotate: 90, opacity: 0 }}
-                transition={{ duration: 0.2 }}
-              >
-                <X className="h-6 w-6 text-white" />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="sparkles"
-                initial={{ scale: 0.8, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.8, opacity: 0 }}
-                transition={{ duration: 0.2 }}
-                className="flex items-center justify-center"
-              >
-                <Sparkles className="h-6 w-6 font-bold" />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </button>
-      </div>
-
       {/* --- FORM OVERLAY MODALS --- */}
       <AnimatePresence>
         {activeModal && (
