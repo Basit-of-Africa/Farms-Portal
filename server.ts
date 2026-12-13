@@ -2059,7 +2059,50 @@ app.get('/api/admin/system-stats', requireAuth, (req, res) => {
     }
   });
 
+  // Things an admin should act on, shown under "Needs attention"
+  const todayStr = now.toISOString().slice(0, 10);
+  const unpaid = db.financials.filter(fin => fin.status !== FinancialStatus.PAID);
+  const dueThisMonth = unpaid.filter(fin => {
+    const d = new Date(fin.payoutDate);
+    return !isNaN(d.getTime()) && d.getFullYear() === curYear && d.getMonth() === curMonth && fin.payoutDate >= todayStr;
+  });
+  const overdue = unpaid.filter(fin => fin.status === FinancialStatus.OVERDUE || (fin.payoutDate && fin.payoutDate < todayStr));
+  const nextDueDate = dueThisMonth.map(f => f.payoutDate).sort()[0] || null;
+  const sumOf = (list: typeof db.financials) => list.reduce((s, f) => s + (Number(f.payoutAmount) || 0), 0);
+
+  const activeFarms = db.farms.filter(f => f.isActive !== false);
+  const farmHasOwners = (farmId: string) =>
+    db.plots.some(p => p.farmId === farmId && db.investorPlots.some(ip => ip.plotId === p.id && ip.isActive !== false));
+  const farmsWithoutManager = activeFarms
+    // Only managers whose account is still active count as staffing an estate
+    .filter(f => !db.assignments.some(a =>
+      a.farmId === f.id && a.isActive !== false && db.users.some(u => u.id === a.managerId && u.isActive !== false)))
+    .map(f => ({ id: f.id, name: f.name }));
+  const farmsWithoutDocuments = activeFarms
+    .filter(f => farmHasOwners(f.id) && !db.documents.some(d => d.farmId === f.id))
+    .map(f => ({ id: f.id, name: f.name }));
+
+  const recentUpdates = db.updates
+    .filter(u => u.isPublished)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 3)
+    .map(u => ({
+      id: u.id,
+      farmId: u.farmId,
+      farmName: db.farms.find(f => f.id === u.farmId)?.name || '',
+      title: u.title,
+      postedByName: u.postedByName,
+      createdAt: u.createdAt
+    }));
+
   res.json({
+    attention: {
+      dueThisMonth: { count: dueThisMonth.length, amount: sumOf(dueThisMonth), nextDate: nextDueDate },
+      overdue: { count: overdue.length, amount: sumOf(overdue) },
+      farmsWithoutManager,
+      farmsWithoutDocuments
+    },
+    recentUpdates,
     totalInvestors,
     totalManagers,
     totalFarms,
@@ -2376,9 +2419,52 @@ app.get('/api/investor/portfolio', requireAuth, (req, res) => {
     .filter(fin => fin.status !== FinancialStatus.PAID)
     .reduce((sum, fin) => sum + (Number(fin.payoutAmount) || 0), 0);
 
+  // Payouts grouped by period, newest first, for the dashboard's payout list
+  const portfolioToday = new Date().toISOString().split('T')[0];
+  const payoutGroups = new Map<string, { period: string; year: number; amount: number; date: string; status: string; farmCount: number }>();
+  for (const fin of myFinancials) {
+    const key = `${fin.year}-${fin.period}`;
+    const group = payoutGroups.get(key) || { period: fin.period, year: fin.year, amount: 0, date: fin.payoutDate, status: fin.status, farmCount: 0 };
+    group.amount += Number(fin.payoutAmount) || 0;
+    group.farmCount += 1;
+    if (fin.payoutDate > group.date) group.date = fin.payoutDate;
+    // A group is only "paid" once every payout in it is paid; an unpaid payout
+    // whose date has passed counts as overdue even if it was saved as pending
+    if (fin.status !== FinancialStatus.PAID) {
+      const isOverdue = fin.status === FinancialStatus.OVERDUE || Boolean(fin.payoutDate && fin.payoutDate < portfolioToday);
+      if (isOverdue) group.status = FinancialStatus.OVERDUE;
+      else if (group.status !== FinancialStatus.OVERDUE) group.status = fin.status;
+    }
+    payoutGroups.set(key, group);
+  }
+  const payouts = Array.from(payoutGroups.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const nextPayout = payouts
+    .filter(p => p.status !== FinancialStatus.PAID)
+    .sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0] || null;
+
+  const myFarmIds = new Set(farms.map(f => f.id));
+  const recentUpdates = db.updates
+    .filter(u => u.isPublished && myFarmIds.has(u.farmId))
+    .filter(u => !u.targetInvestorIds || u.targetInvestorIds.length === 0 || u.targetInvestorIds.includes(user.id))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 3)
+    .map(u => ({
+      id: u.id,
+      farmId: u.farmId,
+      farmName: db.farms.find(f => f.id === u.farmId)?.name || '',
+      title: u.title,
+      body: u.body,
+      updateType: u.updateType,
+      postedByName: u.postedByName,
+      createdAt: u.createdAt
+    }));
+
   res.json({
     farms,
     holdings,
+    payouts: payouts.slice(0, 4),
+    nextPayout,
+    recentUpdates,
     summary: {
       totalFarms: farms.length,
       totalPlots: holdings.length,
@@ -3217,7 +3303,7 @@ app.post('/api/financials/upload', requireAuth, (req, res) => {
   );
 
   if (alreadyExists) {
-    return res.status(400).json({ error: `A financial record for Plot, Period ${period}, and Year ${year} already exists.` });
+    return res.status(400).json({ error: `This farm already has a payout for ${period} ${year}. Edit that one on the Payouts page instead.` });
   }
 
   const newFin: FinancialSummary = {
@@ -3362,6 +3448,9 @@ function sendWelcomeEmail(createdUser: User, tempPassword: string, sender: User)
   );
 }
 
+/** Payout period used for returns paid before an investor was imported. */
+const IMPORTED_ROI_PERIOD = 'To date';
+
 function executeBulkInvestorImport(investors: any[], currentUser: User, options: ImportOptions = {}) {
   const dryRun = !!options.dryRun;
   const sendWelcomeEmails = options.sendWelcomeEmails !== false;
@@ -3386,6 +3475,9 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     existingUsersMatchedCount: 0,
     holdingsAlreadyPresent: 0,
     amountsUpdated: 0,
+    /** Holdings whose "returns paid to date" payout was added or changed */
+    roiRecordedCount: 0,
+    totalRoiPaid: 0,
     farmsCreatedCount: 0,
     farmsCreated: [] as string[],
     plotsCreatedCount: 0,
@@ -3395,7 +3487,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     errors: [] as { row: number; username?: string; name?: string; error: string }[],
     warnings: [] as { row: number; name?: string; message: string }[],
     globalWarnings,
-    rows: [] as Array<{ row: number; status: 'new_user' | 'existing_user' | 'already_present' | 'amount_updated' | 'skipped' | 'error'; name: string; email: string; username: string; farm: string; size: string; crop: string; amount: number }>
+    rows: [] as Array<{ row: number; status: 'new_user' | 'existing_user' | 'already_present' | 'amount_updated' | 'skipped' | 'error'; name: string; email: string; username: string; farm: string; size: string; crop: string; amount: number; roiPaid: number }>
   };
 
   const isManager = currentUser.role === UserRole.FARM_MANAGER;
@@ -3427,6 +3519,41 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     existingPool.set(k, [...(existingPool.get(k) || []), h]);
   }
   const amountUpdates: Array<() => void> = [];
+
+  // Returns paid before the import are kept as one paid payout per plot, period
+  // "To date". Re-importing the sheet updates that payout instead of adding another.
+  const financialsToAdd: FinancialSummary[] = [];
+  const financialUpdates: Array<() => void> = [];
+  const importDate = new Date().toISOString().split('T')[0];
+  const queueRoiPaid = (plotId: string, r: NormalizedImportRow) => {
+    if (!(r.roiPaid > 0)) return;
+    const roiPercentage = r.investmentAmount > 0 ? Math.round((r.roiPaid / r.investmentAmount) * 1000) / 10 : 0;
+    const existing = db.financials.find(f => f.plotId === plotId && f.period === IMPORTED_ROI_PERIOD)
+      || financialsToAdd.find(f => f.plotId === plotId);
+    if (existing) {
+      if (Math.abs((existing.payoutAmount || 0) - r.roiPaid) < 0.005) return;
+      financialUpdates.push(() => {
+        existing.payoutAmount = r.roiPaid;
+        existing.roiPercentage = roiPercentage;
+      });
+    } else {
+      financialsToAdd.push({
+        id: `fin-imp-${Date.now()}-${r.rowNum}-${Math.random().toString(36).slice(2, 6)}`,
+        plotId,
+        uploadedBy: currentUser.id,
+        period: IMPORTED_ROI_PERIOD,
+        year: new Date().getFullYear(),
+        roiPercentage,
+        payoutAmount: r.roiPaid,
+        payoutDate: importDate,
+        status: FinancialStatus.PAID,
+        notes: 'Returns paid before this record was imported (from the import spreadsheet).'
+      });
+    }
+    results.roiRecordedCount++;
+    results.totalRoiPaid += r.roiPaid;
+  };
+
   // When several accounts share an email, use the one that already holds plots
   const pickAccount = (email: string) => {
     const candidates = db.users.filter(u => (u.email || '').toLowerCase() === email);
@@ -3438,7 +3565,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     r.warnings.forEach(message => results.warnings.push({ row: rowNum, name: r.name, message }));
     const sizeLabel = `${r.size} ${r.sizeUnit}${r.size === 1 ? '' : 's'}`;
     const report = (status: 'new_user' | 'existing_user' | 'already_present' | 'amount_updated' | 'skipped' | 'error') =>
-      results.rows.push({ row: rowNum, status, name: r.name, email: r.email, username: r.username, farm: r.farmName, size: r.farmName ? sizeLabel : '', crop: r.farmName ? r.cropType : '', amount: r.investmentAmount });
+      results.rows.push({ row: rowNum, status, name: r.name, email: r.email, username: r.username, farm: r.farmName, size: r.farmName ? sizeLabel : '', crop: r.farmName ? r.cropType : '', amount: r.investmentAmount, roiPaid: r.roiPaid });
 
     if (r.errors.length > 0) {
       results.failCount++;
@@ -3550,6 +3677,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
       const pool = existingPool.get(holdingKey(r.email, farmKeyOf(matchedFarm.name), r.size, r.sizeUnit));
       if (pool && pool.length > 0) {
         const existing = pool.shift()!;
+        queueRoiPaid(existing.plotId, r);
         if (!(Number(existing.investmentAmount) > 0) && r.investmentAmount > 0) {
           // Holding exists but has no amount: fill it in from the spreadsheet
           amountUpdates.push(() => {
@@ -3618,6 +3746,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
         contractRef: r.contractRef ? String(r.contractRef).trim() : `CON-BLK-${Date.now().toString().slice(-5)}-${rowNum}`,
         isActive: true
       });
+      queueRoiPaid(assignedPlotId, r);
       affectedFarmIds.add(matchedFarm.id);
       results.plotsCreatedCount++;
       results.totalInvestment += r.investmentAmount;
@@ -3633,8 +3762,10 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
   }
 
   // Persist changes if any succeeded
-  if (usersToAdd.length > 0 || plotsToAdd.length > 0 || investorPlotsToAdd.length > 0 || farmsToAdd.length > 0 || amountUpdates.length > 0) {
+  if (usersToAdd.length > 0 || plotsToAdd.length > 0 || investorPlotsToAdd.length > 0 || farmsToAdd.length > 0 || amountUpdates.length > 0 || financialsToAdd.length > 0 || financialUpdates.length > 0) {
     amountUpdates.forEach(apply => apply());
+    financialUpdates.forEach(apply => apply());
+    db.financials.push(...financialsToAdd);
     db.farms.push(...farmsToAdd);
     db.users.push(...usersToAdd);
     plotUpdates.forEach(apply => apply());
@@ -3654,7 +3785,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     });
 
     recordAudit(db, currentUser, 'data.import_investors', {
-      details: `users=${usersToAdd.length}; holdings=${investorPlotsToAdd.length}; amountsUpdated=${amountUpdates.length}; farms=${farmsToAdd.length}; welcomeEmails=${sendWelcomeEmails}`
+      details: `users=${usersToAdd.length}; holdings=${investorPlotsToAdd.length}; amountsUpdated=${amountUpdates.length}; roiPaid=${results.roiRecordedCount}; farms=${farmsToAdd.length}; welcomeEmails=${sendWelcomeEmails}`
     });
     saveDb();
 
