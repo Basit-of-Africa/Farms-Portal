@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { User as UserType, UserRole } from '../types';
 import { parseCsvRecords, INVESTOR_IMPORT_CSV_TEMPLATE } from '../utils/csvParser';
+import { readJsonResponse, shrinkImage, emailOutcome } from '../lib/utils';
 import { useImportReview } from './ImportReviewModal';
 import { ColumnDef } from '@tanstack/react-table';
 import { DataTable } from './ui/data-table';
@@ -302,7 +303,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       formData.append('body', bulkMessageForm.body);
       formData.append('isMarketing', String(isMarketingBulk));
       if (bulkMessageAttachment) {
-        formData.append('attachment', bulkMessageAttachment);
+        formData.append('attachment', await shrinkImage(bulkMessageAttachment));
       }
 
       const res = await fetch('/api/admin/broadcast', {
@@ -313,8 +314,8 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
         body: formData
       });
 
-      if (res.ok) {
-        const data = await res.json();
+      const data = await readJsonResponse(res);
+      {
         setIsBulkMessageModalOpen(false);
         setBulkMessageForm({ subject: '', body: '' });
         setBulkMessageAttachment(null);
@@ -324,15 +325,12 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
           }
           setBulkMessageAttachmentPreview(null);
         }
-        showSuccess(`Message sent to ${data.count} selected investor(s).${data.skippedNoConsent ? ` ${data.skippedNoConsent} skipped (no marketing consent).` : ''}`);
+        showSuccess(`Message sent. ${emailOutcome(data.count, data.failed)}${data.skippedNoConsent ? ` ${data.skippedNoConsent} skipped (no marketing consent).` : ''}`);
         setSelectedUserIds([]); // Clear selection
         if (triggerRefreshSignal) triggerRefreshSignal();
-      } else {
-        const errData = await res.json();
-        setError(errData.error || 'Failed to dispatch bulk notification.');
       }
-    } catch (err) {
-      setError('Failed to send bulk notification.');
+    } catch (err: any) {
+      setError(err.message || 'The message could not be sent. Please try again.');
     } finally {
       setBulkMessageLoading(false);
     }

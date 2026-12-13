@@ -27,6 +27,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { SimulatedEmail, User as UserType, UserRole } from '../types';
+import { readJsonResponse, shrinkImage, emailOutcome } from '../lib/utils';
 
 interface EmailOutboxProps {
   token: string;
@@ -185,7 +186,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
       formData.append('body', broadcastForm.body);
       formData.append('isMarketing', String(isMarketingBroadcast));
       if (broadcastAttachment) {
-        formData.append('attachment', broadcastAttachment);
+        formData.append('attachment', await shrinkImage(broadcastAttachment));
       }
 
       const res = await fetch('/api/admin/broadcast', {
@@ -196,9 +197,9 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
         body: formData
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        setBroadcastSuccess(`Broadcast delivered to ${data.count} investor(s).${data.skippedNoConsent ? ` ${data.skippedNoConsent} skipped (no marketing consent).` : ''}`);
+      const data = await readJsonResponse(res);
+      {
+        setBroadcastSuccess(`Message sent. ${emailOutcome(data.count, data.failed)}${data.skippedNoConsent ? ` ${data.skippedNoConsent} skipped (no marketing consent).` : ''}`);
         
         // Reset form
         setBroadcastForm({ subject: '', body: '' });
@@ -214,12 +215,9 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
           setActiveTab('logs');
           setBroadcastSuccess(null);
         }, 2500);
-      } else {
-        const errData = await res.json();
-        setBroadcastError(errData.error || 'Failed to dispatch broadcast.');
       }
-    } catch (err) {
-      setBroadcastError('Network error: Unable to dispatch broadcast.');
+    } catch (err: any) {
+      setBroadcastError(err.message || 'The message could not be sent. Please try again.');
     } finally {
       setSendingBroadcast(false);
     }
