@@ -3440,6 +3440,9 @@ function sendWelcomeEmail(createdUser: User, tempPassword: string, sender: User)
   );
 }
 
+/** Payout period used for returns paid before an investor was imported. */
+const IMPORTED_ROI_PERIOD = 'To date';
+
 function executeBulkInvestorImport(investors: any[], currentUser: User, options: ImportOptions = {}) {
   const dryRun = !!options.dryRun;
   const sendWelcomeEmails = options.sendWelcomeEmails !== false;
@@ -3464,6 +3467,9 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     existingUsersMatchedCount: 0,
     holdingsAlreadyPresent: 0,
     amountsUpdated: 0,
+    /** Holdings whose "returns paid to date" payout was added or changed */
+    roiRecordedCount: 0,
+    totalRoiPaid: 0,
     farmsCreatedCount: 0,
     farmsCreated: [] as string[],
     plotsCreatedCount: 0,
@@ -3473,7 +3479,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     errors: [] as { row: number; username?: string; name?: string; error: string }[],
     warnings: [] as { row: number; name?: string; message: string }[],
     globalWarnings,
-    rows: [] as Array<{ row: number; status: 'new_user' | 'existing_user' | 'already_present' | 'amount_updated' | 'skipped' | 'error'; name: string; email: string; username: string; farm: string; size: string; crop: string; amount: number }>
+    rows: [] as Array<{ row: number; status: 'new_user' | 'existing_user' | 'already_present' | 'amount_updated' | 'skipped' | 'error'; name: string; email: string; username: string; farm: string; size: string; crop: string; amount: number; roiPaid: number }>
   };
 
   const isManager = currentUser.role === UserRole.FARM_MANAGER;
@@ -3505,6 +3511,41 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     existingPool.set(k, [...(existingPool.get(k) || []), h]);
   }
   const amountUpdates: Array<() => void> = [];
+
+  // Returns paid before the import are kept as one paid payout per plot, period
+  // "To date". Re-importing the sheet updates that payout instead of adding another.
+  const financialsToAdd: FinancialSummary[] = [];
+  const financialUpdates: Array<() => void> = [];
+  const importDate = new Date().toISOString().split('T')[0];
+  const queueRoiPaid = (plotId: string, r: NormalizedImportRow) => {
+    if (!(r.roiPaid > 0)) return;
+    const roiPercentage = r.investmentAmount > 0 ? Math.round((r.roiPaid / r.investmentAmount) * 1000) / 10 : 0;
+    const existing = db.financials.find(f => f.plotId === plotId && f.period === IMPORTED_ROI_PERIOD)
+      || financialsToAdd.find(f => f.plotId === plotId);
+    if (existing) {
+      if (Math.abs((existing.payoutAmount || 0) - r.roiPaid) < 0.005) return;
+      financialUpdates.push(() => {
+        existing.payoutAmount = r.roiPaid;
+        existing.roiPercentage = roiPercentage;
+      });
+    } else {
+      financialsToAdd.push({
+        id: `fin-imp-${Date.now()}-${r.rowNum}-${Math.random().toString(36).slice(2, 6)}`,
+        plotId,
+        uploadedBy: currentUser.id,
+        period: IMPORTED_ROI_PERIOD,
+        year: new Date().getFullYear(),
+        roiPercentage,
+        payoutAmount: r.roiPaid,
+        payoutDate: importDate,
+        status: FinancialStatus.PAID,
+        notes: 'Returns paid before this record was imported (from the import spreadsheet).'
+      });
+    }
+    results.roiRecordedCount++;
+    results.totalRoiPaid += r.roiPaid;
+  };
+
   // When several accounts share an email, use the one that already holds plots
   const pickAccount = (email: string) => {
     const candidates = db.users.filter(u => (u.email || '').toLowerCase() === email);
@@ -3516,7 +3557,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     r.warnings.forEach(message => results.warnings.push({ row: rowNum, name: r.name, message }));
     const sizeLabel = `${r.size} ${r.sizeUnit}${r.size === 1 ? '' : 's'}`;
     const report = (status: 'new_user' | 'existing_user' | 'already_present' | 'amount_updated' | 'skipped' | 'error') =>
-      results.rows.push({ row: rowNum, status, name: r.name, email: r.email, username: r.username, farm: r.farmName, size: r.farmName ? sizeLabel : '', crop: r.farmName ? r.cropType : '', amount: r.investmentAmount });
+      results.rows.push({ row: rowNum, status, name: r.name, email: r.email, username: r.username, farm: r.farmName, size: r.farmName ? sizeLabel : '', crop: r.farmName ? r.cropType : '', amount: r.investmentAmount, roiPaid: r.roiPaid });
 
     if (r.errors.length > 0) {
       results.failCount++;
@@ -3628,6 +3669,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
       const pool = existingPool.get(holdingKey(r.email, farmKeyOf(matchedFarm.name), r.size, r.sizeUnit));
       if (pool && pool.length > 0) {
         const existing = pool.shift()!;
+        queueRoiPaid(existing.plotId, r);
         if (!(Number(existing.investmentAmount) > 0) && r.investmentAmount > 0) {
           // Holding exists but has no amount: fill it in from the spreadsheet
           amountUpdates.push(() => {
@@ -3696,6 +3738,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
         contractRef: r.contractRef ? String(r.contractRef).trim() : `CON-BLK-${Date.now().toString().slice(-5)}-${rowNum}`,
         isActive: true
       });
+      queueRoiPaid(assignedPlotId, r);
       affectedFarmIds.add(matchedFarm.id);
       results.plotsCreatedCount++;
       results.totalInvestment += r.investmentAmount;
@@ -3711,8 +3754,10 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
   }
 
   // Persist changes if any succeeded
-  if (usersToAdd.length > 0 || plotsToAdd.length > 0 || investorPlotsToAdd.length > 0 || farmsToAdd.length > 0 || amountUpdates.length > 0) {
+  if (usersToAdd.length > 0 || plotsToAdd.length > 0 || investorPlotsToAdd.length > 0 || farmsToAdd.length > 0 || amountUpdates.length > 0 || financialsToAdd.length > 0 || financialUpdates.length > 0) {
     amountUpdates.forEach(apply => apply());
+    financialUpdates.forEach(apply => apply());
+    db.financials.push(...financialsToAdd);
     db.farms.push(...farmsToAdd);
     db.users.push(...usersToAdd);
     plotUpdates.forEach(apply => apply());
@@ -3732,7 +3777,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     });
 
     recordAudit(db, currentUser, 'data.import_investors', {
-      details: `users=${usersToAdd.length}; holdings=${investorPlotsToAdd.length}; amountsUpdated=${amountUpdates.length}; farms=${farmsToAdd.length}; welcomeEmails=${sendWelcomeEmails}`
+      details: `users=${usersToAdd.length}; holdings=${investorPlotsToAdd.length}; amountsUpdated=${amountUpdates.length}; roiPaid=${results.roiRecordedCount}; farms=${farmsToAdd.length}; welcomeEmails=${sendWelcomeEmails}`
     });
     saveDb();
 

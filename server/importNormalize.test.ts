@@ -148,3 +148,30 @@ test('normalizeImportRows: existing accounts and farms', () => {
   assert.equal(rows[0].usernameGenerated, false);
   assert.equal(rows[0].farmName, 'Akanran Cocoa Farm');
 });
+
+test('normalizeImportRows: ROI paid column', () => {
+  const ctx = { existingUsers: [], existingFarms: [] };
+  const base = { name: 'Ada Obi', email: 'ada@example.com', farm: 'Iwo Palm Farm', size: '1 acre', investmentAmount: '2,000,000' };
+  const read = (extra: Record<string, string>) => normalizeImportRows([{ ...base, ...extra }], ctx).rows[0];
+
+  assert.equal(read({ 'ROI paid': '₦300,000' }).roiPaid, 300000);
+  assert.equal(read({ 'Total ROI Paid': '450k' }).roiPaid, 450000);
+  assert.equal(read({ 'ROI paid to date (₦)': '120000' }).roiPaid, 120000);
+  assert.equal(read({ 'Returns paid': '50000' }).roiPaid, 50000);
+  assert.equal(read({}).roiPaid, 0);
+
+  const pct = read({ 'ROI paid (%)': '15' });
+  assert.equal(pct.roiPaid, 300000);
+  assert.ok(pct.warnings.some(w => w.includes('15% of the amount invested')));
+  assert.equal(read({ roiPaid: '10%' }).roiPaid, 200000);
+
+  const bad = read({ roiPaid: 'lots' });
+  assert.equal(bad.roiPaid, 0);
+  assert.ok(bad.warnings.some(w => w.includes('could not be read')));
+
+  const noFarm = normalizeImportRows([{ name: 'Ada Obi', email: 'ada@example.com', roiPaid: '1000' }], ctx).rows[0];
+  assert.equal(noFarm.roiPaid, 0);
+
+  const { globalWarnings } = normalizeImportRows([{ ...base, roiPaid: '1000' }], ctx);
+  assert.ok(!globalWarnings.some(w => /ROI/i.test(w)));
+});

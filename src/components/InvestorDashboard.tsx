@@ -68,7 +68,12 @@ const STATUS_STYLES: Record<string, { label: string; className: string }> = {
   overdue: { label: 'Overdue', className: 'text-destructive' }
 };
 
-const periodLabel = (p: PayoutGroup) => (p.period === 'annual' ? `${p.year} annual` : `${p.period} ${p.year}`);
+const periodLabel = (p: PayoutGroup) => {
+  const period = String(p.period).toLowerCase();
+  if (period === 'annual') return `${p.year} annual`;
+  if (period === 'to date') return 'Paid before joining the portal';
+  return `${p.period} ${p.year}`;
+};
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export default function InvestorDashboard({ token, onSelectFarm, onOpenPayouts, refreshSignal }: InvestorDashboardProps) {

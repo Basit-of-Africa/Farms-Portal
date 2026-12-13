@@ -226,10 +226,11 @@ export function parseCsvRecords(text: string): {
  * usernames are created from email addresses when left blank. Sizes can be
  * written naturally ("1 acre", "half acre", "2 plots", "1.5 hectares"),
  * amounts as "5000000" or "₦5,000,000", dates day-first (15/03/2024).
+ * roiPaid is the returns already paid to the investor for that farm, in naira.
  */
 export const INVESTOR_IMPORT_CSV_TEMPLATE =
-  '\uFEFFname,email,phone,farmEstate,farmLocation,farmState,size,cropType,investmentAmount,startDate,plotNumber,username\n' +
-  'Olumide Benson,benson@example.com,08031111111,Phase 1 Oil Palm Farm,Iwo,Osun,1 acre,Oil Palm,5000000,15/03/2024,,\n' +
-  'Chioma Adeleke,chioma@example.com,+447700900123,Phase 1 Oil Palm Farm,Iwo,Osun,half acre,Oil Palm,"₦2,500,000",01/04/2024,,\n' +
-  'Chioma Adeleke,chioma@example.com,+447700900123,Akanran Cocoa Farm,Ibadan,Oyo,2 plots,Cocoa,1800000,20/05/2024,,\n' +
-  'Daniel Yusuf,daniel@example.com,08123333333,Akanran Cocoa Farm,Ibadan,Oyo,1.5 hectares,Cocoa,7000000,10/06/2024,P-12,danyusuf\n';
+  '\uFEFFname,email,phone,farmEstate,farmLocation,farmState,size,cropType,investmentAmount,roiPaid,startDate,plotNumber,username\n' +
+  'Olumide Benson,benson@example.com,08031111111,Phase 1 Oil Palm Farm,Iwo,Osun,1 acre,Oil Palm,5000000,750000,15/03/2024,,\n' +
+  'Chioma Adeleke,chioma@example.com,+447700900123,Phase 1 Oil Palm Farm,Iwo,Osun,half acre,Oil Palm,"₦2,500,000",,01/04/2024,,\n' +
+  'Chioma Adeleke,chioma@example.com,+447700900123,Akanran Cocoa Farm,Ibadan,Oyo,2 plots,Cocoa,1800000,,20/05/2024,,\n' +
+  'Daniel Yusuf,daniel@example.com,08123333333,Akanran Cocoa Farm,Ibadan,Oyo,1.5 hectares,Cocoa,7000000,"₦1,050,000",10/06/2024,P-12,danyusuf\n';

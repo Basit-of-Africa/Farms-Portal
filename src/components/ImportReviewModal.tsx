@@ -41,6 +41,7 @@ interface PreviewRow {
   size: string;
   crop: string;
   amount: number;
+  roiPaid?: number;
   errors: string[];
   warnings: string[];
 }
@@ -93,7 +94,7 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
     return (preview.rows || []).map((r: any) => ({ ...r, row: r.row + rowOffset, errors: issues.get(r.row)?.errors || [], warnings: issues.get(r.row)?.warnings || [] }));
   }, [preview, rowOffset]);
 
-  const changeCount = (preview?.successCount || 0) + (preview?.amountsUpdated || 0);
+  const changeCount = (preview?.successCount || 0) + (preview?.amountsUpdated || 0) + (preview?.roiRecordedCount || 0);
   const issueCount = rows.filter(r => r.errors.length || r.warnings.length).length;
   const visibleRows = onlyIssues ? rows.filter(r => r.errors.length || r.warnings.length) : rows;
 
@@ -125,6 +126,11 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
       {
         accessorKey: 'amount',
         header: 'Amount',
+        cell: ({ getValue }) => <span className="whitespace-nowrap">{(getValue() as number) ? formatNaira(getValue() as number) : '—'}</span>
+      },
+      {
+        accessorKey: 'roiPaid',
+        header: 'ROI paid',
         cell: ({ getValue }) => <span className="whitespace-nowrap">{(getValue() as number) ? formatNaira(getValue() as number) : '—'}</span>
       },
       {
@@ -190,7 +196,10 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
               <p className="font-semibold flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4" /> Added {result.successCount} holding(s){result.amountsUpdated ? ` and filled in ${result.amountsUpdated} amount(s)` : ''}.
               </p>
-              {result.holdingsAlreadyPresent > 0 && <p>{result.holdingsAlreadyPresent} row(s) were already in the portal and were left as they are.</p>}
+              {result.roiRecordedCount > 0 && (
+                <p>Recorded ₦{Number(result.totalRoiPaid).toLocaleString('en-NG')} of returns already paid, across {result.roiRecordedCount} holding(s). These show as paid payouts for the period "To date".</p>
+              )}
+              {result.holdingsAlreadyPresent > 0 && <p>{result.holdingsAlreadyPresent} row(s) were already in the portal{result.roiRecordedCount > 0 ? '. Apart from ROI paid, they were left as they are.' : ' and were left as they are.'}</p>}
               <p>
                 {result.usersCreatedCount} new account(s), {result.farmsCreatedCount} new farm(s), {result.plotsCreatedCount} plot(s).
               </p>
@@ -204,12 +213,13 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
 
           {preview && !result && (
             <>
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
                 {[
                   ['Rows', preview.total],
                   ['New holdings', preview.successCount],
                   ['Already in portal', preview.holdingsAlreadyPresent ?? 0],
                   ['Amounts filled in', preview.amountsUpdated ?? 0],
+                  ['ROI paid recorded', preview.roiRecordedCount ? `₦${Number(preview.totalRoiPaid).toLocaleString('en-NG')}` : 0],
                   ['New accounts', preview.usersCreatedCount],
                   ['New farms', preview.farmsCreatedCount]
                 ].map(([label, value]) => (
