@@ -2074,7 +2074,9 @@ app.get('/api/admin/system-stats', requireAuth, (req, res) => {
   const farmHasOwners = (farmId: string) =>
     db.plots.some(p => p.farmId === farmId && db.investorPlots.some(ip => ip.plotId === p.id && ip.isActive !== false));
   const farmsWithoutManager = activeFarms
-    .filter(f => !db.assignments.some(a => a.farmId === f.id && a.isActive !== false))
+    // Only managers whose account is still active count as staffing an estate
+    .filter(f => !db.assignments.some(a =>
+      a.farmId === f.id && a.isActive !== false && db.users.some(u => u.id === a.managerId && u.isActive !== false)))
     .map(f => ({ id: f.id, name: f.name }));
   const farmsWithoutDocuments = activeFarms
     .filter(f => farmHasOwners(f.id) && !db.documents.some(d => d.farmId === f.id))
@@ -2418,6 +2420,7 @@ app.get('/api/investor/portfolio', requireAuth, (req, res) => {
     .reduce((sum, fin) => sum + (Number(fin.payoutAmount) || 0), 0);
 
   // Payouts grouped by period, newest first, for the dashboard's payout list
+  const portfolioToday = new Date().toISOString().split('T')[0];
   const payoutGroups = new Map<string, { period: string; year: number; amount: number; date: string; status: string; farmCount: number }>();
   for (const fin of myFinancials) {
     const key = `${fin.year}-${fin.period}`;
@@ -2425,8 +2428,13 @@ app.get('/api/investor/portfolio', requireAuth, (req, res) => {
     group.amount += Number(fin.payoutAmount) || 0;
     group.farmCount += 1;
     if (fin.payoutDate > group.date) group.date = fin.payoutDate;
-    // A group is only "paid" once every payout in it is paid
-    if (fin.status !== FinancialStatus.PAID) group.status = fin.status;
+    // A group is only "paid" once every payout in it is paid; an unpaid payout
+    // whose date has passed counts as overdue even if it was saved as pending
+    if (fin.status !== FinancialStatus.PAID) {
+      const isOverdue = fin.status === FinancialStatus.OVERDUE || Boolean(fin.payoutDate && fin.payoutDate < portfolioToday);
+      if (isOverdue) group.status = FinancialStatus.OVERDUE;
+      else if (group.status !== FinancialStatus.OVERDUE) group.status = fin.status;
+    }
     payoutGroups.set(key, group);
   }
   const payouts = Array.from(payoutGroups.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
