@@ -3295,7 +3295,7 @@ app.post('/api/financials/upload', requireAuth, (req, res) => {
   );
 
   if (alreadyExists) {
-    return res.status(400).json({ error: `A financial record for Plot, Period ${period}, and Year ${year} already exists.` });
+    return res.status(400).json({ error: `This farm already has a payout for ${period} ${year}. Edit that one on the Payouts page instead.` });
   }
 
   const newFin: FinancialSummary = {

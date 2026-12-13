@@ -14,7 +14,7 @@ import FinancialsView from './components/FinancialsView';
 import EmailOutbox from './components/EmailOutbox';
 import NotificationBell from './components/NotificationBell';
 import SettingsView from './components/SettingsView';
-import QuickActions from './components/QuickActions';
+import FarmUpdateDialog from './components/FarmUpdateDialog';
 import GlobalSearch from './components/GlobalSearch';
 import OnboardingTour from './components/OnboardingTour';
 import InvestorsView from './components/InvestorsView';
@@ -607,12 +607,8 @@ export default function App() {
         </main>
       </div>
 
-      {/* Forms for new payouts, accounts, documents and updates; opened from the admin "New" menu */}
-      <QuickActions 
-        user={currentUser} 
-        token={authToken} 
-        onRefresh={triggerRefreshSignal} 
-      />
+      {/* Opened from the admin dashboard's "New" menu */}
+      {currentUser.role === UserRole.ADMIN && <FarmUpdateDialog token={authToken} onPosted={triggerRefreshSignal} />}
 
       {/* Onboarding Tour Sequence for Investors */}
       <OnboardingTour 

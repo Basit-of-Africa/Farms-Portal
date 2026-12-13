@@ -1,20 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  UploadCloud, 
-  CheckCircle2, 
-  AlertTriangle, 
-  RefreshCw, 
-  Sparkles, 
-  Download, 
-  FileText, 
-  Search, 
-  Database, 
-  FileSpreadsheet, 
-  Filter 
-} from 'lucide-react';
+import { UploadCloud, CheckCircle2, AlertTriangle, Download, FileText, Search } from 'lucide-react';
 import { parseCsvRecords, INVESTOR_IMPORT_CSV_TEMPLATE } from '../utils/csvParser';
 import { useImportReview } from './ImportReviewModal';
 import { toast } from './ui/sonner';
+
+const ROLE_NAMES: Record<string, string> = { investor: 'Investor', farm_manager: 'Farm manager', admin: 'Admin' };
 
 interface CSVDataImporterProps {
   token: string;
@@ -50,12 +40,12 @@ export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterPro
           'Authorization': `Bearer ${token}`
         }
       });
-      if (!res.ok) throw new Error('Failed to retrieve system export data');
+      if (!res.ok) throw new Error('Could not load the data to export.');
       const data = await res.json();
       setExportPreviewData(data);
     } catch (err: any) {
       console.error(err);
-      toast.error(err.message || 'Error loading system records for export');
+      toast.error(err.message || 'Could not load the data to export.');
     } finally {
       setExportLoading(false);
     }
@@ -138,7 +128,7 @@ export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterPro
   const handleExecuteExport = () => {
     const dataToExport = getFilteredExportData();
     if (dataToExport.length === 0) {
-      toast.error('No system data matched the current filter and search query.');
+      toast.error('Nothing matches that search.');
       return;
     }
 
@@ -177,7 +167,7 @@ export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterPro
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', 'unified_setup_wizard_template.csv');
+    link.setAttribute('download', 'investor-import-template.csv');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -208,7 +198,7 @@ export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterPro
         setRecords(parsed);
       } catch (err: any) {
         console.error(err);
-        toast.error('Failed to parse CSV. Please make sure the format is valid.');
+        toast.error('We couldn’t read that file. Save the sheet as CSV and try again.');
       }
     };
     reader.readAsText(selectedFile);
@@ -216,7 +206,7 @@ export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterPro
 
   const handleSubmit = async () => {
     if (records.length === 0) {
-      toast.error('No valid records found in the CSV file.');
+      toast.error('The file has no rows to import.');
       return;
     }
 
@@ -241,107 +231,55 @@ export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterPro
   };
 
   const filteredExportData = getFilteredExportData();
+  const naira = (v: any) => (v && !isNaN(parseFloat(v)) ? `₦${parseFloat(v).toLocaleString('en-NG')}` : '—');
+  const tabClass = (on: boolean) =>
+    `h-9 px-4 rounded-md text-sm font-semibold cursor-pointer transition ${on ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`;
+  const secondaryButton = 'h-10 px-4 rounded-lg border border-input bg-card text-sm font-semibold text-foreground hover:bg-muted cursor-pointer inline-flex items-center gap-2 disabled:opacity-60';
+  const primaryButton = 'h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 cursor-pointer inline-flex items-center gap-2 disabled:opacity-60';
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   return (
-    <div id="unified-data-console" className="space-y-6 text-left">
+    <div id="unified-data-console" className="flex flex-col gap-5">
       {reviewModal}
-      {/* Console Sub-header Navigation */}
-      <div className="flex items-center justify-between border-b border-border pb-3 flex-wrap gap-4">
-        <div>
-          <h3 className="font-sans font-extrabold text-base text-foreground flex items-center gap-2">
-            <Database className="h-5 w-5 text-[#2D6A4F] shrink-0" />
-            Import and export
-          </h3>
-          <p className="text-xs text-muted-foreground mt-1">
-            Import investors from a spreadsheet, or export your data.
-          </p>
-        </div>
-
-        {/* Custom Tab Switcher */}
-        <div className="bg-muted p-1 rounded-xl flex items-center gap-1">
-          <button
-            onClick={() => setActiveSubTab('import')}
-            className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
-              activeSubTab === 'import' 
-                ? 'bg-[#1B4332] text-white shadow-sm font-bold' 
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Import
-          </button>
-          <button
-            onClick={() => setActiveSubTab('export')}
-            className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
-              activeSubTab === 'export' 
-                ? 'bg-[#1B4332] text-white shadow-sm font-bold' 
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Export
-          </button>
-        </div>
+      <div role="tablist" aria-label="Import or export" className="inline-flex self-start rounded-lg bg-muted p-1">
+        <button role="tab" aria-selected={activeSubTab === 'import'} onClick={() => setActiveSubTab('import')} className={tabClass(activeSubTab === 'import')}>
+          Import
+        </button>
+        <button role="tab" aria-selected={activeSubTab === 'export'} onClick={() => setActiveSubTab('export')} className={tabClass(activeSubTab === 'export')}>
+          Export
+        </button>
       </div>
 
-      {/* ==================== IMPORT TAB INTERFACE ==================== */}
       {activeSubTab === 'import' && (
-        <div className="space-y-6">
-          <div className="bg-[#52B788]/5 border border-border rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h4 className="font-sans font-bold text-sm text-primary flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[#2D6A4F] animate-pulse" />
-                Import from a CSV file
-              </h4>
-              <p className="text-[11px] text-muted-foreground mt-0.5 max-w-lg">
-                Add investors, farms and plots from a spreadsheet. You review everything before it is saved.
-              </p>
-            </div>
-            <button
-              onClick={handleDownloadTemplate}
-              className="bg-[#1B4332] text-white hover:bg-[#1B4332]/90 text-[10px] font-mono uppercase tracking-wider py-2 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shrink-0 self-start sm:self-auto"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Download template</span>
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <p className="text-sm text-muted-foreground max-w-xl">
+              Add investors, estates and farms from a spreadsheet saved as CSV. Start from the template so the columns match. You can check every row before anything is saved.
+            </p>
+            <button onClick={handleDownloadTemplate} className={secondaryButton}>
+              <Download className="h-4 w-4" aria-hidden="true" /> Download template
             </button>
           </div>
 
           {results && (
-            <div className="p-4.5 bg-emerald-50/70 border border-emerald-100 rounded-2xl space-y-3.5">
-              <div className="flex items-center gap-2 text-primary font-semibold text-xs">
-                <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600 shrink-0" />
-                <span>CSV Import Completed!</span>
+            <div role="status" className="rounded-lg border border-border bg-secondary p-4 flex flex-col gap-3">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 mt-0.5 text-success shrink-0" aria-hidden="true" />
+                <p className="text-sm text-foreground">
+                  Import finished: {plural(results.successCount || 0, 'account')} added, {plural(results.farmsCreatedCount || 0, 'estate')} and{' '}
+                  {plural(results.plotsCreatedCount || 0, 'farm')} created
+                  {results.failCount ? `, ${plural(results.failCount, 'row')} skipped` : ''}.
+                </p>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <div className="p-3 bg-card rounded-xl border border-emerald-100/50">
-                  <span className="block text-[9px] uppercase font-mono text-muted-foreground">Total Rows</span>
-                  <span className="text-base font-black font-mono text-foreground">{results.total || 0}</span>
-                </div>
-                <div className="p-3 bg-card rounded-xl border border-emerald-100/50">
-                  <span className="block text-[9px] uppercase font-mono text-emerald-500">Users Registered</span>
-                  <span className="text-base font-black font-mono text-emerald-600">{results.successCount || 0}</span>
-                </div>
-                <div className="p-3 bg-card rounded-xl border border-emerald-100/50">
-                  <span className="block text-[9px] uppercase font-mono text-amber-500">Estates Formed</span>
-                  <span className="text-base font-black font-mono text-amber-600">{results.farmsCreatedCount || 0}</span>
-                </div>
-                <div className="p-3 bg-card rounded-xl border border-emerald-100/50">
-                  <span className="block text-[9px] uppercase font-mono text-blue-500">Plots Mapped</span>
-                  <span className="text-base font-black font-mono text-blue-600">{results.plotsCreatedCount || 0}</span>
-                </div>
-                <div className="p-3 bg-card rounded-xl border border-emerald-100/50">
-                  <span className="block text-[9px] uppercase font-mono text-rose-400">Skipped / Failed</span>
-                  <span className="text-base font-black font-mono text-rose-500">{results.failCount || 0}</span>
-                </div>
-              </div>
-
               {results.errors && results.errors.length > 0 && (
-                <div className="bg-rose-50/50 border border-rose-100/60 rounded-xl p-3 max-h-40 overflow-y-auto">
-                  <span className="block text-[9px] uppercase font-mono font-bold text-rose-700 mb-1.5 flex items-center gap-1">
-                    <AlertTriangle className="h-3 w-3" /> Errors & Skip Warning Logs
-                  </span>
-                  <ul className="space-y-1 text-xs text-rose-800 font-mono">
+                <div>
+                  <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                    <AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" /> Rows that were skipped
+                  </p>
+                  <ul className="mt-1.5 max-h-40 overflow-y-auto text-sm text-foreground/90 space-y-1">
                     {results.errors.map((err: any, idx: number) => (
-                      <li key={idx} className="border-b border-rose-100/30 pb-1 last:border-0">
-                        Row {err.row}: <strong className="text-rose-900">{err.username || 'unknown'}</strong> - {err.error}
+                      <li key={idx}>
+                        Row {err.row}{err.username ? ` (${err.username})` : ''}: {err.error}
                       </li>
                     ))}
                   </ul>
@@ -350,304 +288,166 @@ export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterPro
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-            <div className="md:col-span-12">
-              <div
-                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDragging(false);
-                  const droppedFile = e.dataTransfer.files?.[0];
-                  if (droppedFile && droppedFile.name.endsWith('.csv')) {
-                    parseCSV(droppedFile);
-                  } else {
-                    toast.error('Please upload a valid CSV file.');
-                  }
-                }}
-                className={`border-2 border-dashed rounded-3xl p-8 transition-all duration-300 text-center relative ${
-                  isDragging 
-                    ? 'border-[#2D6A4F] bg-emerald-50/40' 
-                    : file 
-                      ? 'border-emerald-200 bg-emerald-50/10' 
-                      : 'border-border hover:border-[#2D6A4F]/20 bg-card'
-                }`}
-              >
-                <input
-                  type="file"
-                  id="csv-file-importer-input"
-                  accept=".csv"
-                  className="hidden"
-                  onChange={handleFileChange}
-                />
-                <label htmlFor="csv-file-importer-input" className="cursor-pointer block space-y-2.5">
-                  <div className="w-11 h-11 bg-emerald-50 text-emerald-700 rounded-full flex items-center justify-center mx-auto shadow-sm">
-                    <UploadCloud className="h-5.5 w-5.5 text-[#2D6A4F]" />
-                  </div>
-                  {file ? (
-                    <div>
-                      <p className="text-xs font-mono font-bold text-foreground flex items-center justify-center gap-1">
-                        <FileText className="h-4 w-4 text-emerald-600" />
-                        {file.name}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">{(file.size / 1024).toFixed(1)} KB • Click or drop a new file to replace</p>
-                    </div>
-                  ) : (
-                    <div>
-                      <p className="text-xs font-sans font-bold text-foreground">Drag & drop your customized CSV template here</p>
-                      <p className="text-[10px] text-muted-foreground mt-1">or click to browse local files</p>
-                    </div>
-                  )}
-                </label>
-              </div>
-            </div>
-
-            {records.length > 0 && (
-              <div className="md:col-span-12 bg-card rounded-2xl border border-border overflow-hidden shadow-sm">
-                <div className="bg-muted/40 px-4 py-2.5 flex items-center justify-between border-b border-border">
-                  <span className="text-[10px] font-mono font-bold text-muted-foreground uppercase tracking-wider">CSV Data Content Preview ({records.length} records parsed)</span>
-                  <span className="text-[9px] bg-emerald-100 text-primary px-2 py-0.5 rounded-full font-bold uppercase font-mono border border-emerald-200/50">Validation Passed</span>
+          <div
+            onDragOver={e => { e.preventDefault(); setIsDragging(true); }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={e => {
+              e.preventDefault();
+              setIsDragging(false);
+              const droppedFile = e.dataTransfer.files?.[0];
+              if (droppedFile && droppedFile.name.toLowerCase().endsWith('.csv')) parseCSV(droppedFile);
+              else toast.error('That isn’t a CSV file. In Excel or Google Sheets, save or download the sheet as CSV.');
+            }}
+            className={`rounded-lg border border-dashed p-6 flex flex-wrap items-center justify-between gap-4 transition ${isDragging ? 'border-primary bg-secondary' : 'border-input bg-card'}`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <FileText className="h-5 w-5 text-muted-foreground shrink-0" aria-hidden="true" />
+              {file ? (
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground truncate">{file.name}</p>
+                  <p className="text-xs text-muted-foreground">{plural(records.length, 'row')} found</p>
                 </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">Drop a CSV file here, or choose one.</p>
+              )}
+            </div>
+            <label htmlFor="csv-file-importer-input" className={secondaryButton}>
+              <UploadCloud className="h-4 w-4" aria-hidden="true" /> {file ? 'Choose another file' : 'Choose file'}
+            </label>
+            <input type="file" id="csv-file-importer-input" accept=".csv" className="sr-only" onChange={handleFileChange} />
+          </div>
 
-                <div className="max-h-60 overflow-y-auto px-4">
-                  <table className="w-full text-[11px] font-mono text-left">
-                    <thead className="bg-gray-100/80 text-muted-foreground sticky top-0 uppercase text-[9px] tracking-wider">
+          {records.length > 0 && (
+            <div className="flex flex-col gap-3">
+              <div className="rounded-lg border border-border overflow-hidden">
+                <div className="max-h-72 overflow-auto">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
                       <tr>
-                        <th className="p-2">User details</th>
-                        <th className="p-2">Farm estate</th>
-                        <th className="p-2">Land plot size</th>
-                        <th className="p-2">Investment (NGN)</th>
+                        <th scope="col" className="text-left font-semibold px-3 py-2.5">Investor</th>
+                        <th scope="col" className="text-left font-semibold px-3 py-2.5">Estate</th>
+                        <th scope="col" className="text-left font-semibold px-3 py-2.5">Farm</th>
+                        <th scope="col" className="text-right font-semibold px-3 py-2.5">Invested</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border">
+                    <tbody className="divide-y divide-border bg-card">
                       {records.map((rec, i) => (
-                        <tr key={i} className="hover:bg-muted/60">
-                          <td className="p-2">
-                            <div className="font-bold text-foreground">{rec.name || rec.username}</div>
-                            <div className="text-[10px] text-muted-foreground">{rec.email}</div>
+                        <tr key={i}>
+                          <td className="px-3 py-2.5">
+                            <div className="font-semibold text-foreground">{rec.name || rec.username}</div>
+                            <div className="text-xs text-muted-foreground">{rec.email}</div>
                           </td>
-                          <td className="p-2 text-foreground/80">
+                          <td className="px-3 py-2.5">
                             {rec.farmEstate ? (
-                              <div>
-                                <span className="font-semibold text-foreground">{rec.farmEstate}</span>
-                                {rec.farmLocation && <div className="text-[9px] text-muted-foreground">{rec.farmLocation}, {rec.farmState || 'Ondo'}</div>}
-                              </div>
-                            ) : (
-                              <span className="text-gray-300">—</span>
-                            )}
+                              <>
+                                <div className="text-foreground">{rec.farmEstate}</div>
+                                {rec.farmLocation && <div className="text-xs text-muted-foreground">{[rec.farmLocation, rec.farmState].filter(Boolean).join(', ')}</div>}
+                              </>
+                            ) : '—'}
                           </td>
-                          <td className="p-2 text-foreground/80">
-                            {rec.plotNumber || rec.sizeHectares || rec.farmEstate || rec.farmLocation ? (
-                              <div>
-                                Plot No: <span className="font-semibold text-foreground">{rec.plotNumber || 'Auto-assigned'}</span>
-                                <div>{rec.sizeHectares || '1.0'} {rec.sizeUnit || 'acre'} ({rec.cropType || 'Oil Palm'})</div>
-                              </div>
-                            ) : (
-                              <span className="text-gray-300">—</span>
-                            )}
+                          <td className="px-3 py-2.5">
+                            {rec.plotNumber || rec.sizeHectares || rec.farmEstate ? (
+                              <>
+                                <div className="text-foreground">{rec.plotNumber || 'Number assigned on import'}</div>
+                                <div className="text-xs text-muted-foreground">{[rec.sizeHectares && `${rec.sizeHectares} ${rec.sizeUnit || 'acre'}`, rec.cropType].filter(Boolean).join(' · ')}</div>
+                              </>
+                            ) : '—'}
                           </td>
-                          <td className="p-2 font-bold text-emerald-700">
-                            {rec.investmentAmount && !isNaN(parseFloat(rec.investmentAmount))
-                              ? `₦${parseFloat(rec.investmentAmount).toLocaleString()}`
-                              : '—'}
-                          </td>
+                          <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">{naira(rec.investmentAmount)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-
-                <div className="p-4 bg-muted/40 border-t border-border flex items-center justify-end gap-2.5">
-                  <button
-                    onClick={() => { setFile(null); setRecords([]); }}
-                    className="bg-card hover:bg-muted/60 border border-border text-foreground/80 text-[10px] font-mono uppercase tracking-wider py-2 px-4 rounded-xl cursor-pointer"
-                  >
-                    Clear File
-                  </button>
-                  <button
-                    onClick={handleSubmit}
-                    disabled={uploading}
-                    className="bg-[#2D6A4F] text-white hover:bg-[#1B4332] text-[10px] font-mono uppercase tracking-wider py-2 px-5 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    {uploading ? (
-                      <>
-                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                        <span>Importing to system...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="h-3.5 w-3.5" />
-                        <span>Upload & Execute CSV</span>
-                      </>
-                    )}
-                  </button>
-                </div>
               </div>
-            )}
-          </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button onClick={() => { setFile(null); setRecords([]); }} className={secondaryButton}>Clear</button>
+                <button onClick={handleSubmit} disabled={uploading} className={primaryButton}>
+                  {uploading ? 'Importing…' : `Review and import ${plural(records.length, 'row')}`}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* ==================== EXPORT TAB INTERFACE ==================== */}
       {activeSubTab === 'export' && (
-        <div className="space-y-6">
-          {/* Top Info & Format Selector */}
-          <div className="bg-amber-50/40 border border-amber-100 rounded-3xl p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h4 className="font-sans font-bold text-sm text-amber-900 flex items-center gap-2">
-                  <FileSpreadsheet className="h-4.5 w-4.5 text-amber-700" />
-                  Extract & Export System Data
-                </h4>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  Download a snapshot of users, estates, and plot structures in either standardized CSV or structured JSON formats.
-                </p>
-              </div>
-
-              {/* Format selection toggles */}
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={() => setExportFormat('csv')}
-                  className={`px-3 py-1.5 text-xs font-mono font-bold rounded-lg border cursor-pointer transition-all ${
-                    exportFormat === 'csv' 
-                      ? 'bg-amber-600 text-white border-amber-600 shadow-sm' 
-                      : 'bg-card text-foreground/80 border-border hover:bg-muted/60'
-                  }`}
-                >
-                  CSV Format
-                </button>
-                <button
-                  onClick={() => setExportFormat('json')}
-                  className={`px-3 py-1.5 text-xs font-mono font-bold rounded-lg border cursor-pointer transition-all ${
-                    exportFormat === 'json' 
-                      ? 'bg-amber-600 text-white border-amber-600 shadow-sm' 
-                      : 'bg-card text-foreground/80 border-border hover:bg-muted/60'
-                  }`}
-                >
-                  JSON Format
-                </button>
+        <div className="flex flex-col gap-5">
+          <p className="text-sm text-muted-foreground max-w-xl">
+            Download accounts, estates and farms. A CSV file opens in Excel or Google Sheets and uses the same columns as the import template.
+          </p>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="export-role" className="text-sm font-medium text-foreground">Show</label>
+              <select id="export-role" value={roleFilter} onChange={e => setRoleFilter(e.target.value)} className="h-10 rounded-lg border border-input bg-card px-3 text-sm text-foreground">
+                <option value="ALL">Everyone</option>
+                <option value="INVESTOR">Investors</option>
+                <option value="FARM_MANAGER">Farm managers</option>
+                <option value="ADMIN">Admins</option>
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5 flex-1 min-w-[220px]">
+              <label htmlFor="export-search" className="text-sm font-medium text-foreground">Search</label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <input
+                  id="export-search"
+                  type="search"
+                  placeholder="Name, email or estate"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-sm text-foreground"
+                />
               </div>
             </div>
-
-            {/* Filters Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 pt-1.5">
-              {/* Role filter */}
-              <div className="sm:col-span-4 space-y-1">
-                <label className="text-[10px] font-mono font-bold text-muted-foreground uppercase tracking-wide flex items-center gap-1">
-                  <Filter className="h-3 w-3" /> Role Classification
-                </label>
-                <select
-                  value={roleFilter}
-                  onChange={(e) => setRoleFilter(e.target.value)}
-                  className="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:border-amber-500"
-                >
-                  <option value="ALL">All System Roles</option>
-                  <option value="INVESTOR">Investors Only</option>
-                  <option value="FARM_MANAGER">Farm Managers</option>
-                  <option value="ADMIN">Super Admins</option>
-                </select>
-              </div>
-
-              {/* Text Search filter */}
-              <div className="sm:col-span-5 space-y-1">
-                <label className="text-[10px] font-mono font-bold text-muted-foreground uppercase tracking-wide flex items-center gap-1">
-                  <Search className="h-3 w-3" /> Live Query Filtering
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    placeholder="Search by name, username, email, or estate..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-card border border-border rounded-xl pl-9 pr-3 py-2 text-xs text-foreground focus:outline-none focus:border-amber-500"
-                  />
-                  <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="sm:col-span-3 flex items-end gap-2">
-                <button
-                  onClick={fetchExportData}
-                  disabled={exportLoading}
-                  className="bg-card hover:bg-muted/60 border border-border text-foreground/80 p-2 rounded-xl cursor-pointer shrink-0"
-                  title="Reload Latest Data"
-                >
-                  <RefreshCw className={`h-4 w-4 ${exportLoading ? 'animate-spin' : ''}`} />
-                </button>
-                
-                <button
-                  onClick={handleExecuteExport}
-                  disabled={exportLoading || filteredExportData.length === 0}
-                  className="flex-1 bg-amber-600 hover:bg-amber-700 text-white font-mono uppercase tracking-wider text-xs font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-50"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>Download File ({filteredExportData.length})</span>
-                </button>
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="export-format" className="text-sm font-medium text-foreground">Format</label>
+              <select id="export-format" value={exportFormat} onChange={e => setExportFormat(e.target.value as 'csv' | 'json')} className="h-10 rounded-lg border border-input bg-card px-3 text-sm text-foreground">
+                <option value="csv">CSV (spreadsheet)</option>
+                <option value="json">JSON</option>
+              </select>
             </div>
+            <button onClick={handleExecuteExport} disabled={exportLoading || filteredExportData.length === 0} className={primaryButton}>
+              <Download className="h-4 w-4" aria-hidden="true" /> Download {plural(filteredExportData.length, 'row')}
+            </button>
           </div>
 
-          {/* Export Records Preview Table */}
-          <div className="bg-card rounded-2xl border border-border overflow-hidden shadow-sm">
-            <div className="bg-muted/50 px-4 py-3 border-b border-border flex items-center justify-between">
-              <span className="text-[10px] font-mono font-bold text-muted-foreground uppercase tracking-wider">
-                System Export Preview ({filteredExportData.length} matches out of {exportPreviewData.length} records)
-              </span>
-              <span className="text-[9px] bg-amber-100 text-amber-800 font-mono font-bold px-2 py-0.5 rounded-full border border-amber-200">
-                Live Data Sandbox
-              </span>
-            </div>
-
-            <div className="max-h-80 overflow-y-auto px-4">
+          <div className="rounded-lg border border-border overflow-hidden">
+            <div className="max-h-80 overflow-auto">
               {exportLoading ? (
-                <div className="py-12 text-center space-y-2">
-                  <RefreshCw className="h-8 w-8 text-amber-500 animate-spin mx-auto" />
-                  <p className="text-xs text-muted-foreground font-mono">Syncing system database schema records...</p>
-                </div>
+                <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>
               ) : filteredExportData.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground font-mono text-xs">
-                  No matches found for your current filtering parameters.
-                </div>
+                <p className="p-6 text-sm text-muted-foreground">Nothing matches that search.</p>
               ) : (
-                <table className="w-full text-[11px] font-mono text-left">
-                  <thead className="bg-muted text-muted-foreground sticky top-0 uppercase text-[9px] tracking-wider">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
                     <tr>
-                      <th className="p-2">User / Role</th>
-                      <th className="p-2">Contact details</th>
-                      <th className="p-2">Farm & Plot details</th>
-                      <th className="p-2">Investment</th>
+                      <th scope="col" className="text-left font-semibold px-3 py-2.5">Name</th>
+                      <th scope="col" className="text-left font-semibold px-3 py-2.5">Contact</th>
+                      <th scope="col" className="text-left font-semibold px-3 py-2.5">Farm</th>
+                      <th scope="col" className="text-right font-semibold px-3 py-2.5">Invested</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border">
+                  <tbody className="divide-y divide-border bg-card">
                     {filteredExportData.map((rec, i) => (
-                      <tr key={i} className="hover:bg-muted/60">
-                        <td className="p-2">
-                          <div className="font-bold text-foreground">{rec.name}</div>
-                          <div className="text-[10px] text-[#2D6A4F] font-semibold">{rec.username}</div>
-                          <span className="inline-block text-[8px] font-bold bg-muted text-foreground/80 px-1.5 py-0.5 rounded uppercase mt-0.5 font-mono">
-                            {rec.role || 'INVESTOR'}
-                          </span>
+                      <tr key={i}>
+                        <td className="px-3 py-2.5">
+                          <div className="font-semibold text-foreground">{rec.name}</div>
+                          <div className="text-xs text-muted-foreground">{ROLE_NAMES[String(rec.role || 'investor').toLowerCase()] || rec.role}</div>
                         </td>
-                        <td className="p-2 text-foreground/80">
-                          <div>{rec.email}</div>
-                          <div className="text-[10px] text-muted-foreground">{rec.phone || '—'}</div>
+                        <td className="px-3 py-2.5">
+                          <div className="text-foreground">{rec.email}</div>
+                          <div className="text-xs text-muted-foreground">{rec.phone || '—'}</div>
                         </td>
-                        <td className="p-2 text-foreground/80">
+                        <td className="px-3 py-2.5">
                           {rec.farmEstate ? (
-                            <div>
-                              <span className="font-bold text-foreground">{rec.farmEstate}</span>
-                              <div className="text-[10px] text-muted-foreground">
-                                {rec.plotNumber ? `Plot: ${rec.plotNumber}` : 'Unassigned'} • {rec.sizeHectares || '0'} {rec.sizeUnit || 'acre'} ({rec.cropType || 'Oil Palm'})
-                              </div>
-                            </div>
-                          ) : (
-                            <span className="text-gray-300">No linked plot</span>
-                          )}
+                            <>
+                              <div className="text-foreground">{rec.farmEstate}{rec.plotNumber ? ` · ${rec.plotNumber}` : ''}</div>
+                              <div className="text-xs text-muted-foreground">{[rec.sizeHectares && `${rec.sizeHectares} ${rec.sizeUnit || 'acre'}`, rec.cropType].filter(Boolean).join(' · ')}</div>
+                            </>
+                          ) : <span className="text-muted-foreground">No farm</span>}
                         </td>
-                        <td className="p-2 font-black text-primary">
-                          {rec.investmentAmount ? `₦${parseFloat(rec.investmentAmount).toLocaleString()}` : '—'}
-                        </td>
+                        <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">{naira(rec.investmentAmount)}</td>
                       </tr>
                     ))}
                   </tbody>
