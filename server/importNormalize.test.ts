@@ -175,3 +175,14 @@ test('normalizeImportRows: ROI paid column', () => {
   const { globalWarnings } = normalizeImportRows([{ ...base, roiPaid: '1000' }], ctx);
   assert.ok(!globalWarnings.some(w => /ROI/i.test(w)));
 });
+
+test('"Effective date" is read as the start date, and phone numbers stored as numbers are repaired', () => {
+  const { rows, globalWarnings } = normalizeImportRows(
+    [{ name: 'Ada Obi', email: 'ada@example.com', phone: '8086068464.0', farmEstate: 'Iwo Estate', 'Effective date': '2021-06-11', 'Invested Amount': '300000' }],
+    { existingUsers: [], existingFarms: [] }
+  );
+  assert.equal(rows[0].startDate, '2021-06-11');
+  assert.equal(rows[0].phone, '+2348086068464');
+  assert.equal(rows[0].investmentAmount, 300000);
+  assert.ok(!globalWarnings.some(w => w.includes('not recognised')));
+});

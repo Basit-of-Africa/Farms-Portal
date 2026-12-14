@@ -97,6 +97,28 @@ const upload = multer({ storage, limits: { fileSize: MAX_UPLOAD_BYTES } });
 // Initialize express
 const app = express();
 
+// Express 4 does not catch errors from async route handlers: a failed await
+// would leave the request hanging with no reply. Pass them on to the error
+// handler instead, so the browser always gets an answer.
+for (const method of ['get', 'post', 'put', 'patch', 'delete'] as const) {
+  const register = (app as any)[method].bind(app);
+  (app as any)[method] = (path: any, ...handlers: any[]) => {
+    if (!handlers.length) return register(path); // app.get('setting')
+    return register(path, ...handlers.map(h =>
+      typeof h === 'function' && h.length < 4
+        ? (req: express.Request, res: express.Response, next: express.NextFunction) => {
+            try {
+              const result = h(req, res, next);
+              if (result && typeof result.then === 'function') result.catch(next);
+            } catch (err) {
+              next(err);
+            }
+          }
+        : h
+    ));
+  };
+}
+
 // The Google Cloud SDK can surface internal retry failures as unhandled
 // rejections; log them instead of letting them terminate the portal.
 process.on('unhandledRejection', (reason: any) => {
@@ -155,16 +177,6 @@ app.use('/uploads', (req, res, next) => {
   res.setHeader('Cache-Control', 'private, no-store');
   next();
 }, express.static(UPLOADS_DIR));
-
-// Super Admin Latency Injection Middleware
-app.use((req, res, next) => {
-  const settings = getSettings();
-  if (settings.simulatedLatency && settings.simulatedLatency > 0 && req.url.startsWith('/api')) {
-    setTimeout(next, settings.simulatedLatency);
-  } else {
-    next();
-  }
-});
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT) : 3000;
 
@@ -3472,7 +3484,11 @@ app.post('/api/financials/import', requireAuth, async (req, res) => {
         portalName,
         name: investor.name,
         items: list.map(({ row }) => ({
-          label: `${row.record!.period === 'annual' ? `${row.record!.year} annual` : `${row.record!.period} ${row.record!.year}`} · ${[row.farmName, row.plotNumber].filter(Boolean).join(', ')}`,
+          label: `${row.record!.period === 'annual'
+            ? `${row.record!.year} annual`
+            : row.record!.period === 'To date'
+              ? 'Returns paid before the portal'
+              : `${row.record!.period} ${row.record!.year}`} · ${[row.farmName, row.plotNumber].filter(Boolean).join(', ')}`,
           amount: row.record!.payoutAmount,
           status: row.record!.status,
           date: row.record!.payoutDate
