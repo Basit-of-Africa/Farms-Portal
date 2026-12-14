@@ -2491,7 +2491,7 @@ app.get('/api/investor/portfolio', requireAuth, (req, res) => {
     .filter(u => u.isPublished && myFarmIds.has(u.farmId))
     .filter(u => !u.targetInvestorIds || u.targetInvestorIds.length === 0 || u.targetInvestorIds.includes(user.id))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 3)
+    .slice(0, 5)
     .map(u => ({
       id: u.id,
       farmId: u.farmId,
@@ -2500,7 +2500,9 @@ app.get('/api/investor/portfolio', requireAuth, (req, res) => {
       body: u.body,
       updateType: u.updateType,
       postedByName: u.postedByName,
-      createdAt: u.createdAt
+      createdAt: u.createdAt,
+      photo: u.photos?.[0]?.image || (u.photos?.[0] as any)?.url || null,
+      commentCount: u.comments?.length || 0
     }));
 
   res.json({

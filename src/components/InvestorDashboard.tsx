@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { User as UserType, Farm } from '../types';
 import { FormError } from './ui/form';
 import { formatNaira, plotLabel } from '../lib/utils';
@@ -48,6 +49,8 @@ interface FarmUpdateSummary {
   updateType: string;
   postedByName: string;
   createdAt: string;
+  photo?: string | null;
+  commentCount?: number;
 }
 
 const unitLabel = (n: number, unit: string) => `${Number(n.toFixed(2))} ${unit}${n === 1 ? '' : 's'}`;
@@ -118,8 +121,8 @@ export default function InvestorDashboard({ token, onSelectFarm, onOpenPayouts, 
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center p-12 min-h-[400px]" role="status" aria-label="Loading your portfolio">
-        <div className="animate-spin rounded-full h-8 w-8 border-[3px] border-brand border-t-transparent" />
+      <div className="flex min-h-[400px] items-center justify-center p-12" role="status" aria-label="Loading your portfolio">
+        <Loader2 className="h-8 w-8 animate-spin text-fg-quaternary" />
       </div>
     );
   }
@@ -129,10 +132,20 @@ export default function InvestorDashboard({ token, onSelectFarm, onOpenPayouts, 
   const sinceLabel = earliestStart
     ? `since ${new Date(earliestStart).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`
     : '';
-  const series: MonthPoint[] = analytics?.series || [];
+  // Start the chart at the first month with a payout (keeping at least 6 months), so it isn't mostly empty
+  const fullSeries: MonthPoint[] = analytics?.series || [];
+  const firstActive = fullSeries.findIndex(p => p.paid || p.scheduled);
+  const series = firstActive > 0 ? fullSeries.slice(Math.min(firstActive, Math.max(0, fullSeries.length - 6))) : fullSeries;
+  const today = new Date().toISOString().slice(0, 10);
+  const statusOf = (p: PayoutGroup) => (p.status !== 'paid' && p.date && p.date < today ? 'overdue' : p.status);
+  const schedule = [
+    ...payouts.filter(p => statusOf(p) !== 'paid').sort((a, b) => (a.date || '').localeCompare(b.date || '')),
+    ...payouts.filter(p => statusOf(p) === 'paid').sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+  ].slice(0, 5);
+  const toCome = payouts.filter(p => statusOf(p) !== 'paid');
   const thisMonth = analytics?.thisMonth || new Date().toISOString().slice(0, 7);
   const returnsPaid = analytics?.returnsPaid ?? summary?.totalPaidReturns ?? 0;
-  const overdueNext = nextPayout?.status === 'overdue';
+  const overdueNext = !!nextPayout && statusOf(nextPayout) === 'overdue';
 
   return (
     <div id="investor-dashboard-container" className="flex flex-col gap-6">
@@ -165,8 +178,8 @@ export default function InvestorDashboard({ token, onSelectFarm, onOpenPayouts, 
         />
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-6 xl:col-span-2">
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+        <div className="order-2 flex min-w-0 flex-1 flex-col gap-6 xl:order-none">
           <Card
             title="Your payouts"
             subtitle="Paid to you each month, and what is still to come"
@@ -238,9 +251,61 @@ export default function InvestorDashboard({ token, onSelectFarm, onOpenPayouts, 
               </>
             )}
           </Card>
+
+          <Card title="Latest from your farms" subtitle="Posted by the farm managers" bodyClassName="p-0 md:p-0">
+            {updates.length === 0 ? (
+              <EmptyNote>No updates yet. Your farm manager's posts will appear here.</EmptyNote>
+            ) : (
+              <ul className="divide-y divide-secondary">
+                {updates.map(u => (
+                  <li key={u.id}>
+                    <button onClick={() => onSelectFarm(u.farmId)} className="flex w-full items-start gap-4 px-4 py-4 text-left hover:bg-primary_hover cursor-pointer md:px-6">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm text-tertiary">{u.farmName} · {shortDate(u.createdAt)}</p>
+                        <p className="mt-0.5 font-semibold text-primary">{u.title}</p>
+                        <p className="mt-0.5 line-clamp-2 text-sm text-secondary">{u.body}</p>
+                        {!!u.commentCount && <p className="mt-1 text-xs text-tertiary">{plural(u.commentCount, 'comment')}</p>}
+                      </div>
+                      {u.photo && <img src={u.photo} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-16 shrink-0 rounded-lg object-cover ring-1 ring-secondary md:size-20" />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="order-1 flex w-full min-w-0 flex-col gap-6 xl:order-none xl:w-[380px] xl:shrink-0">
+          <Card
+            title="Payout schedule"
+            subtitle={toCome.length ? `${plural(toCome.length, 'payout')} still to come` : 'Nothing still to pay'}
+            bodyClassName="p-0 md:p-0"
+            action={onOpenPayouts && <button onClick={onOpenPayouts} className={linkBtn}>See all</button>}
+          >
+            {schedule.length === 0 ? (
+              <EmptyNote>No payouts yet.</EmptyNote>
+            ) : (
+              <ul className="divide-y divide-secondary">
+                {schedule.map(p => {
+                  const st = statusOf(p);
+                  const status = STATUS_BADGES[st] || STATUS_BADGES.pending;
+                  return (
+                    <li key={`${p.year}-${p.period}`} className="flex items-center justify-between gap-3 px-4 py-3.5 md:px-6">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-primary">{periodLabel(p)}</p>
+                        <p className="text-sm text-tertiary">{st === 'paid' ? 'Paid' : st === 'overdue' ? 'Was due' : 'Due'} {shortDate(p.date)} · {plural(p.farmCount, 'farm')}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span className="text-sm font-semibold text-primary tabular-nums">{formatNaira(p.amount)}</span>
+                        <BadgeWithDot type="modern" size="sm" color={status.color}>{status.label}</BadgeWithDot>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
           <Card id="investor-farms-list" title="Your estates" subtitle="Where your money is invested">
             {farms.length === 0 ? (
               <EmptyNote>You don't own a farm yet.</EmptyNote>
@@ -260,50 +325,8 @@ export default function InvestorDashboard({ token, onSelectFarm, onOpenPayouts, 
               />
             )}
           </Card>
-
-          <Card title="Payout schedule" bodyClassName="p-0 md:p-0" action={onOpenPayouts && <button onClick={onOpenPayouts} className={linkBtn}>See all</button>}>
-            {payouts.length === 0 ? (
-              <EmptyNote>No payouts yet.</EmptyNote>
-            ) : (
-              <ul className="divide-y divide-secondary">
-                {payouts.map(p => {
-                  const status = STATUS_BADGES[p.status] || STATUS_BADGES.pending;
-                  return (
-                    <li key={`${p.year}-${p.period}`} className="flex items-center justify-between gap-3 px-4 py-3.5 md:px-6">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-primary">{periodLabel(p)}</p>
-                        <p className="text-sm text-tertiary">{p.status === 'paid' ? 'Paid' : 'Due'} {shortDate(p.date)} · {plural(p.farmCount, 'farm')}</p>
-                      </div>
-                      <div className="flex shrink-0 flex-col items-end gap-1">
-                        <span className="text-sm font-semibold text-primary tabular-nums">{formatNaira(p.amount)}</span>
-                        <BadgeWithDot type="modern" size="sm" color={status.color}>{status.label}</BadgeWithDot>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Card>
         </div>
       </div>
-
-      <Card title="Latest from the farms" bodyClassName="p-0 md:p-0">
-        {updates.length === 0 ? (
-          <EmptyNote>No updates yet. Your farm manager's posts will appear here.</EmptyNote>
-        ) : (
-          <ul className="grid grid-cols-1 divide-y divide-secondary lg:grid-cols-3 lg:divide-x lg:divide-y-0">
-            {updates.map(u => (
-              <li key={u.id}>
-                <button onClick={() => onSelectFarm(u.farmId)} className="h-full w-full px-4 py-5 text-left hover:bg-primary_hover cursor-pointer md:px-6">
-                  <p className="text-xs font-medium text-brand-secondary">{u.farmName} · {shortDate(u.createdAt)}</p>
-                  <p className="mt-1.5 text-md font-semibold text-primary">{u.title}</p>
-                  <p className="mt-1 line-clamp-2 text-sm text-tertiary">{u.body}</p>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
     </div>
   );
 }
