@@ -9,15 +9,15 @@ import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/src/lib/utils';
 
-const badgeVariants = cva('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap', {
+const badgeVariants = cva('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset', {
   variants: {
     variant: {
-      default: 'bg-brand-solid/10 text-brand-secondary',
-      success: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
-      warning: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300',
-      destructive: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
-      muted: 'bg-muted text-muted-foreground',
-      outline: 'border border-border text-foreground'
+      default: 'bg-utility-brand-50 text-utility-brand-700 ring-utility-brand-200',
+      success: 'bg-utility-green-50 text-utility-green-700 ring-utility-green-200',
+      warning: 'bg-utility-yellow-50 text-utility-yellow-700 ring-utility-yellow-200',
+      destructive: 'bg-utility-red-50 text-utility-red-700 ring-utility-red-200',
+      muted: 'bg-utility-neutral-50 text-utility-neutral-700 ring-utility-neutral-200',
+      outline: 'bg-primary text-secondary ring-primary'
     }
   },
   defaultVariants: { variant: 'default' }

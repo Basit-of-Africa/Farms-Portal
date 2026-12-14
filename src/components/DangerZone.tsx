@@ -7,7 +7,6 @@
  */
 
 import React from 'react';
-import { AlertOctagon } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
 import { useConfirm } from './ui/confirm';
@@ -51,10 +50,9 @@ export default function DangerZone({ token, onDone }: { token: string; onDone: (
   };
 
   return (
-    <Card id="danger-zone" className="border-destructive/40">
+    <Card id="danger-zone" className="ring-error_subtle">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-destructive">
-          <AlertOctagon className="h-5 w-5" /> Danger zone
+        <CardTitle className="text-error-primary">Danger zone
         </CardTitle>
         <CardDescription>These actions permanently delete data. Download a backup first.</CardDescription>
       </CardHeader>

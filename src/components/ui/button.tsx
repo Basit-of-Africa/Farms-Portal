@@ -15,16 +15,16 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-brand-solid text-white hover:bg-brand-solid/90 shadow-sm',
-        destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90 shadow-sm',
-        outline: 'border border-input bg-card hover:bg-muted text-foreground',
-        secondary: 'bg-brand-primary text-brand-secondary hover:bg-brand-primary/80',
-        ghost: 'hover:bg-muted text-foreground',
+        default: 'bg-brand-solid text-white hover:bg-brand-solid_hover shadow-xs',
+        destructive: 'bg-error-solid text-white hover:bg-error-solid_hover shadow-xs',
+        outline: 'bg-primary text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover',
+        secondary: 'bg-primary text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover',
+        ghost: 'text-tertiary hover:bg-primary_hover hover:text-secondary',
         link: 'text-brand-secondary underline-offset-4 hover:underline px-0'
       },
       size: {
         default: 'h-10 px-4 py-2',
-        sm: 'h-9 px-3 text-xs',
+        sm: 'h-9 px-3',
         lg: 'h-11 px-6',
         icon: 'h-10 w-10'
       }

@@ -3,18 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Sprout, MapPin, FileText, RefreshCw, Send, Upload, Camera, Trash2, Lock, Loader2, ChevronRight, X } from 'lucide-react';
+import { Upload, Camera, Trash2, Loader2, X } from 'lucide-react';
+import { ChevronRight, Plus, RefreshCw01, Upload01 } from '@untitledui/icons';
+import { Badge } from '@/components/base/badges/badges';
+import { cx } from '@/utils/cx';
+import { PageTitle } from './ui/summary';
+import { Card, EmptyNote, MetricCard, compactNaira } from './dashboard/kit';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 import { User, Farm } from '../types';
 import CommentsSection from './CommentsSection';
 import { getRelativeTime } from '../utils/time';
 import { readJsonResponse, shrinkImage, emailOutcome } from '../lib/utils';
 import { farmUpdateSchema, FarmUpdateInput, farmDocumentSchema, FarmDocumentInput } from '../lib/schemas';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
-import { Badge } from './ui/badge';
 import { Input, NativeSelect, Textarea } from './ui/input';
 import { Checkbox } from './ui/checkbox';
 import { Label } from './ui/label';
@@ -28,6 +32,9 @@ interface ManagerDashboardProps {
   triggerRefreshSignal: () => void;
   refreshSignal: number;
 }
+
+const secondaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer disabled:opacity-50';
+const primaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-3.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer';
 
 const UPDATE_TYPE_LABEL: Record<string, string> = {
   general: 'General update',
@@ -53,6 +60,9 @@ export default function ManagerDashboard({ user, token, onSelectFarm, triggerRef
   const [farmId, setFarmId] = useState('');
   const [feed, setFeed] = useState<any[]>([]);
   const [feedLoading, setFeedLoading] = useState(false);
+  const [feedLimit, setFeedLimit] = useState(5);
+  const [dialog, setDialog] = useState<null | 'update' | 'doc'>(null);
+  const [insights, setInsights] = useState<Record<string, { invested: number; farms: number }>>({});
 
   const auth = { Authorization: `Bearer ${token}` };
 
@@ -86,115 +96,174 @@ export default function ManagerDashboard({ user, token, onSelectFarm, triggerRef
       }
     })();
     fetchFeed();
+    fetch('/api/admin/users/insights', { headers: auth })
+      .then(r => (r.ok ? r.json() : {}))
+      .then(setInsights)
+      .catch(() => setInsights({}));
   }, [token, refreshSignal]);
+
+  const since30 = Date.now() - 30 * 24 * 3600 * 1000;
+  const recentCount = feed.filter(u => new Date(u.createdAt).getTime() >= since30).length;
+  const lastPosted = feed[0]?.createdAt as string | undefined;
+  const totalPlots = farms.reduce((n, f) => n + (f.totalPlots || 0), 0);
+  const investorRows = Object.values(insights).filter(i => i.farms > 0);
+  const capital = investorRows.reduce((n, i) => n + (i.invested || 0), 0);
+  const updatesByFarm = useMemo(() => {
+    const m = new Map<string, string>();
+    feed.forEach(u => { if (!m.has(u.farmId)) m.set(u.farmId, u.createdAt); });
+    return m;
+  }, [feed]);
+  const close = () => setDialog(null);
+  const farmPicker = (
+    <FormField id="mgr-farm" label="Estate">
+      <NativeSelect value={farmId} onChange={e => setFarmId(e.target.value)}>
+        {farms.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+      </NativeSelect>
+    </FormField>
+  );
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center p-12 min-h-[400px]" role="status" aria-label="Loading">
-        <div className="animate-spin rounded-full h-10 w-10 border-4 border-brand border-t-transparent" />
+      <div className="flex min-h-[400px] items-center justify-center p-12" role="status" aria-label="Loading">
+        <Loader2 className="h-8 w-8 animate-spin text-fg-quaternary" />
       </div>
     );
   }
 
   return (
     <div id="manager-dashboard-container" className="flex flex-col gap-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="font-bold text-2xl text-foreground">Farm manager dashboard</h1>
-          <p className="text-sm text-muted-foreground mt-1">Post updates and documents for the farms you manage. Investors on the farm are notified.</p>
-        </div>
-        <Badge variant="outline" className="self-start sm:self-auto text-sm py-1">
-          {farms.length} {farms.length === 1 ? 'farm' : 'farms'} assigned
-        </Badge>
-      </div>
+      <PageTitle
+        title="Overview"
+        subtitle="Post updates and documents for the estates you manage. Owners on the estate are notified."
+        actions={farms.length > 0 && (
+          <>
+            <button type="button" className={secondaryBtn} onClick={() => setDialog('doc')}><Upload01 className="size-4" /> Upload document</button>
+            <button type="button" className={primaryBtn} onClick={() => setDialog('update')}><Plus className="size-4" /> Post update</button>
+          </>
+        )}
+      />
 
       {farms.length === 0 ? (
-        <Card className="p-10 text-center flex flex-col items-center gap-2 border-dashed">
-          <Sprout className="h-10 w-10 text-muted-foreground opacity-50" aria-hidden="true" />
-          <h3 className="font-bold text-lg">No farms assigned yet</h3>
-          <p className="text-sm text-muted-foreground max-w-sm">An administrator needs to assign you to a farm before you can post updates.</p>
+        <Card>
+          <EmptyNote>No estates are assigned to you yet. An administrator needs to assign you before you can post updates.</EmptyNote>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-          <div className="xl:col-span-7 flex flex-col gap-6 xl:order-2">
-            <Card className="p-5">
-              <FormField id="mgr-farm" label="Which farm are you posting for?">
-                <NativeSelect value={farmId} onChange={e => setFarmId(e.target.value)}>
-                  {farms.map(f => (
-                    <option key={f.id} value={f.id}>{f.name}</option>
-                  ))}
-                </NativeSelect>
-              </FormField>
-            </Card>
-            <PostUpdateForm key={`u-${farmId}`} farmId={farmId} farmName={farms.find(f => f.id === farmId)?.name || ''} token={token} onPosted={() => { fetchFeed(); triggerRefreshSignal(); }} />
-            <UploadDocumentForm key={`d-${farmId}`} farmId={farmId} token={token} onUploaded={triggerRefreshSignal} />
+        <>
+          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+            <MetricCard label="Estates" value={farms.length} footnote={`${totalPlots} ${totalPlots === 1 ? 'farm' : 'farms'} in total`} />
+            <MetricCard label="Owners" value={investorRows.length} footnote="Investors with a farm on your estates" />
+            <MetricCard label="Capital invested" value={compactNaira(capital)} footnote="On the estates you manage" />
+            <MetricCard
+              label="Updates, last 30 days"
+              value={recentCount}
+              tone={recentCount === 0 ? 'warning' : undefined}
+              footnote={lastPosted ? `Last posted ${getRelativeTime(lastPosted)}` : 'Nothing posted yet'}
+            />
           </div>
 
-          <div className="xl:col-span-5 flex flex-col gap-6 xl:order-1">
-            <section aria-labelledby="mgr-farms" className="flex flex-col gap-3">
-              <h2 id="mgr-farms" className="font-bold text-lg">Your farms</h2>
-              {farms.map(farm => (
-                <button
-                  key={farm.id}
-                  onClick={() => onSelectFarm(farm.id)}
-                  className="group flex items-center gap-4 rounded-xl border border-border bg-card p-4 text-left shadow-sm hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                >
-                  <img src={farm.coverImage || '/farm-placeholder.svg'} alt="" className="w-16 h-16 rounded-lg object-cover border border-border" />
-                  <span className="flex-1 min-w-0">
-                    <span className="block font-bold">{farm.name}</span>
-                    <span className="flex items-center gap-1 text-sm text-muted-foreground mt-0.5">
-                      <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {farm.location}, {farm.state}
-                    </span>
-                    <span className="block text-sm text-muted-foreground mt-0.5">{farm.totalPlots} plots</span>
-                  </span>
-                  <ChevronRight className="h-5 w-5 text-muted-foreground transition group-hover:translate-x-1" aria-hidden="true" />
-                </button>
-              ))}
-            </section>
-
-            <section aria-labelledby="mgr-feed" className="flex flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <h2 id="mgr-feed" className="font-bold text-lg">Recent updates</h2>
-                <Button variant="ghost" size="icon" onClick={fetchFeed} disabled={feedLoading} aria-label="Refresh updates">
-                  <RefreshCw className={feedLoading ? 'animate-spin' : ''} />
-                </Button>
-              </div>
-              {feed.length === 0 ? (
-                <Card className="p-8 text-center text-sm text-muted-foreground">{feedLoading ? 'Loading…' : 'No updates posted yet.'}</Card>
-              ) : (
-                <div className="flex flex-col gap-4 max-h-[720px] overflow-y-auto pr-1">
-                  {feed.map(up => (
-                    <Card key={up.id} className="p-4 flex flex-col gap-3">
-                      <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+            <div className="order-2 flex min-w-0 flex-1 flex-col gap-6 xl:order-none">
+              <Card
+                title="Recent updates"
+                subtitle="What owners see on their dashboards"
+                action={
+                  <button type="button" className={secondaryBtn} onClick={fetchFeed} disabled={feedLoading} aria-label="Refresh updates">
+                    <RefreshCw01 className={cx('size-4', feedLoading && 'animate-spin')} />
+                  </button>
+                }
+                bodyClassName="p-0 md:p-0"
+              >
+                {feed.length === 0 ? (
+                  <EmptyNote>{feedLoading ? 'Loading…' : 'No updates posted yet. Use "Post update" to share news from the farm.'}</EmptyNote>
+                ) : (
+                  <ul className="divide-y divide-secondary">
+                    {feed.slice(0, feedLimit).map(up => (
+                      <li key={up.id} className="flex flex-col gap-3 px-4 py-5 md:px-6">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                          <span className="font-semibold text-primary">{up.farmName}</span>
+                          <span className="text-tertiary" title={new Date(up.createdAt).toLocaleString()}>· {getRelativeTime(up.createdAt)}</span>
+                          <span className="ml-auto flex gap-1.5">
+                            <Badge type="color" color="gray" size="sm">{UPDATE_TYPE_LABEL[up.updateType] || up.updateType}</Badge>
+                            {up.targetInvestorIds?.length > 0 && <Badge type="color" color="brand" size="sm">Selected owners</Badge>}
+                          </span>
+                        </div>
                         <div>
-                          <p className="text-sm font-semibold text-brand-secondary">{up.farmName}</p>
-                          <p className="text-xs text-muted-foreground" title={new Date(up.createdAt).toLocaleString()}>{getRelativeTime(up.createdAt)}</p>
+                          <h3 className="font-semibold text-primary">{up.title}</h3>
+                          <p className="mt-1 whitespace-pre-line text-sm text-secondary">{up.body}</p>
                         </div>
-                        <div className="flex flex-wrap gap-1 justify-end">
-                          <Badge variant="success">{UPDATE_TYPE_LABEL[up.updateType] || up.updateType}</Badge>
-                          {up.targetInvestorIds?.length > 0 && <Badge variant="muted"><Lock className="h-3 w-3" /> Selected investors</Badge>}
-                        </div>
-                      </div>
-                      <div>
-                        <h3 className="font-semibold">{up.title}</h3>
-                        <p className="text-sm whitespace-pre-line mt-1">{up.body}</p>
-                      </div>
-                      {up.photos?.[0] && (
-                        <figure>
-                          <img src={up.photos[0].image || up.photos[0].url} alt={up.photos[0].caption || `Photo from ${up.title}`} referrerPolicy="no-referrer" loading="lazy" className="w-full h-40 object-cover rounded-lg border border-border" />
-                          {up.photos[0].caption && <figcaption className="text-xs text-muted-foreground mt-1">{up.photos[0].caption}</figcaption>}
-                        </figure>
-                      )}
-                      <p className="text-xs text-muted-foreground">Posted by {up.postedByName}</p>
-                      <CommentsSection updateId={up.id} comments={up.comments} currentUser={user} token={token} onCommentAdded={fetchFeed} />
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </section>
+                        {up.photos?.[0] && (
+                          <figure>
+                            <img src={up.photos[0].image || up.photos[0].url} alt={up.photos[0].caption || `Photo from ${up.title}`} referrerPolicy="no-referrer" loading="lazy" className="h-48 w-full max-w-xl rounded-lg object-cover ring-1 ring-secondary" />
+                            {up.photos[0].caption && <figcaption className="mt-1 text-xs text-tertiary">{up.photos[0].caption}</figcaption>}
+                          </figure>
+                        )}
+                        <p className="text-xs text-tertiary">Posted by {up.postedByName}</p>
+                        <CommentsSection updateId={up.id} comments={up.comments} currentUser={user} token={token} onCommentAdded={fetchFeed} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {feed.length > feedLimit && (
+                  <div className="border-t border-secondary px-4 py-3 md:px-6">
+                    <button type="button" className={secondaryBtn} onClick={() => setFeedLimit(n => n + 5)}>Show older updates</button>
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            <div className="order-1 flex w-full min-w-0 flex-col gap-6 xl:order-none xl:w-[380px] xl:shrink-0">
+              <Card title="Your estates" bodyClassName="p-0 md:p-0">
+                <ul className="divide-y divide-secondary">
+                  {farms.map(farm => {
+                    const last = updatesByFarm.get(farm.id);
+                    const stale = !last || new Date(last).getTime() < since30;
+                    return (
+                      <li key={farm.id}>
+                        <button
+                          type="button"
+                          onClick={() => onSelectFarm(farm.id)}
+                          className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-primary_hover md:px-6 cursor-pointer"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-primary">{farm.name}</span>
+                            <span className="block truncate text-sm text-tertiary">{[farm.location, farm.state].filter(Boolean).join(', ')} · {farm.totalPlots || 0} farms</span>
+                            <span className={cx('mt-0.5 block text-xs', stale ? 'text-warning-primary' : 'text-tertiary')}>
+                              {last ? `Last update ${getRelativeTime(last)}` : 'No updates yet'}
+                            </span>
+                          </span>
+                          <ChevronRight className="size-4 shrink-0 text-fg-quaternary" aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            </div>
           </div>
-        </div>
+        </>
       )}
+
+      <Dialog open={dialog === 'update'} onOpenChange={o => !o && close()}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Post an update</DialogTitle>
+            <DialogDescription>Share progress, harvest news or problems. Owners on the estate see it and get an email.</DialogDescription>
+          </DialogHeader>
+          {farmPicker}
+          <PostUpdateForm key={`u-${farmId}`} farmId={farmId} token={token} onCancel={close} onPosted={() => { close(); fetchFeed(); triggerRefreshSignal(); }} />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === 'doc'} onOpenChange={o => !o && close()}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Upload a document</DialogTitle>
+            <DialogDescription>Shared with every owner on the estate. Only an administrator can upload financial documents.</DialogDescription>
+          </DialogHeader>
+          {farmPicker}
+          <UploadDocumentForm key={`d-${farmId}`} farmId={farmId} token={token} onCancel={close} onUploaded={() => { close(); triggerRefreshSignal(); }} />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -203,7 +272,7 @@ export default function ManagerDashboard({ user, token, onSelectFarm, triggerRef
 // Post an update (with optional photo from file or camera, optional targeting)
 // ---------------------------------------------------------------------------
 
-function PostUpdateForm({ farmId, farmName, token, onPosted }: { farmId: string; farmName: string; token: string; onPosted: () => void }) {
+function PostUpdateForm({ farmId, token, onPosted, onCancel }: { farmId: string; token: string; onPosted: () => void; onCancel: () => void }) {
   const form = useForm<FarmUpdateInput>({ resolver: zodResolver(farmUpdateSchema), defaultValues: { title: '', updateType: 'general', body: '', caption: '' } });
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -280,7 +349,7 @@ function PostUpdateForm({ farmId, farmName, token, onPosted }: { farmId: string;
 
   const submit = async (values: FarmUpdateInput) => {
     if (targeted && targetIds.length === 0) {
-      toast.error('Choose at least one investor, or switch off "Only selected investors".');
+      toast.error('Choose at least one owner, or untick "Only selected owners".');
       return;
     }
     const fd = new FormData();
@@ -310,12 +379,7 @@ function PostUpdateForm({ farmId, farmName, token, onPosted }: { farmId: string;
 
   const e = form.formState.errors;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Send className="h-4 w-4" /> Post an update</CardTitle>
-        <CardDescription>Share progress, harvest news or problems on the farm.</CardDescription>
-      </CardHeader>
-      <CardContent>
+    <>
         <form onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-4" noValidate>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField id="up-title" label="Title" error={e.title}>
@@ -378,13 +442,13 @@ function PostUpdateForm({ farmId, farmName, token, onPosted }: { farmId: string;
             <div className="flex items-start gap-3">
               <Checkbox id="up-targeted" checked={targeted} onCheckedChange={v => { setTargeted(!!v); if (!v) setTargetIds([]); }} className="mt-0.5" />
               <Label htmlFor="up-targeted" className="leading-snug cursor-pointer">
-                Only selected investors
-                <span className="block font-normal text-muted-foreground mt-0.5">Otherwise every investor on this farm sees the update.</span>
+                Only selected owners
+                <span className="block font-normal text-muted-foreground mt-0.5">Otherwise every owner on this estate sees it.</span>
               </Label>
             </div>
             {targeted &&
               (investors.length === 0 ? (
-                <p className="text-sm text-warning">No investors hold plots on this farm yet.</p>
+                <p className="text-sm text-warning">No one owns a farm on this estate yet.</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
                   {investors.map(inv => {
@@ -403,14 +467,14 @@ function PostUpdateForm({ farmId, farmName, token, onPosted }: { farmId: string;
               ))}
           </div>
 
-          <div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting ? <Loader2 className="animate-spin" /> : <Send />} Post update
+              {form.formState.isSubmitting && <Loader2 className="animate-spin" />} Post update
             </Button>
-          </div>
+          </DialogFooter>
         </form>
-      </CardContent>
-    </Card>
+    </>
   );
 }
 
@@ -418,7 +482,7 @@ function PostUpdateForm({ farmId, farmName, token, onPosted }: { farmId: string;
 // Upload a farm-wide document
 // ---------------------------------------------------------------------------
 
-function UploadDocumentForm({ farmId, token, onUploaded }: { farmId: string; token: string; onUploaded: () => void }) {
+function UploadDocumentForm({ farmId, token, onUploaded, onCancel }: { farmId: string; token: string; onUploaded: () => void; onCancel: () => void }) {
   const form = useForm<FarmDocumentInput>({ resolver: zodResolver(farmDocumentSchema), defaultValues: { title: '', category: 'report', description: '' } });
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -451,12 +515,7 @@ function UploadDocumentForm({ farmId, token, onUploaded }: { farmId: string; tok
 
   const e = form.formState.errors;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2"><FileText className="h-4 w-4" /> Upload a document</CardTitle>
-        <CardDescription>Shared with all investors on the farm. Financial documents can only be uploaded by an administrator.</CardDescription>
-      </CardHeader>
-      <CardContent>
+    <>
         <form onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-4" noValidate>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField id="doc-title" label="Title" error={e.title}>
@@ -484,13 +543,13 @@ function UploadDocumentForm({ farmId, token, onUploaded }: { farmId: string; tok
           <FormField id="doc-desc" label="Description (optional)" error={e.description}>
             <Textarea rows={2} {...form.register('description')} />
           </FormField>
-          <div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting ? <Loader2 className="animate-spin" /> : <Upload />} Upload document
+              {form.formState.isSubmitting && <Loader2 className="animate-spin" />} Upload
             </Button>
-          </div>
+          </DialogFooter>
         </form>
-      </CardContent>
-    </Card>
+    </>
   );
 }

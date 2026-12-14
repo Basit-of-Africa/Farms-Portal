@@ -3,31 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
-import {
-  ArrowLeft,
-  Mail,
-  Phone,
-  MapPin,
-  Sprout,
-  DollarSign,
-  TrendingUp,
-  Layers,
-  Clock,
-  ChevronRight,
-  Landmark,
-  AlertCircle,
-  Loader2,
-  Award,
-  FileText,
-  Calendar
-} from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Loader2 } from 'lucide-react';
+import { ArrowLeft, Edit01, Mail01, Phone, Plus, Trash01 } from '@untitledui/icons';
 import { User as UserType, UserRole, FinancialStatus } from '../types';
 import { HoldingDialog, PayoutDialog, HoldingRecord, PayoutRecord } from './HoldingDialogs';
-import { Button } from './ui/button';
+import { Avatar } from '@/components/base/avatar/avatar';
+import { Badge, BadgeWithDot } from '@/components/base/badges/badges';
+import { Dropdown } from '@/components/base/dropdown/dropdown';
+import { cx } from '@/utils/cx';
+import { Card, EmptyNote, MetricCard, SplitBar, compactNaira, percent } from './dashboard/kit';
+import { formatNaira, plotLabel } from '../lib/utils';
 import { useConfirm } from './ui/confirm';
 import { toast } from './ui/sonner';
-import { Pencil, Trash2, Plus } from 'lucide-react';
+
+const secondaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+const primaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-3.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer';
 
 interface InvestorProfileViewProps {
   investorId: string;
@@ -168,515 +159,243 @@ export default function InvestorProfileView({
     };
   }, [investorId, token, refreshSignal, reloadKey]);
 
-  const getStatusBadgeClass = (status: FinancialStatus | string) => {
-    switch (status) {
-      case FinancialStatus.PAID:
-        return 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40';
-      case FinancialStatus.PENDING:
-        return 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40';
-      case FinancialStatus.OVERDUE:
-        return 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800/40';
-      case FinancialStatus.PARTIAL:
-        return 'bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800/40';
-      default:
-        return 'bg-muted dark:bg-stone-800 text-foreground/80 dark:text-stone-400 border-border dark:border-stone-700';
-    }
-  };
-
   if (loading) {
     return (
-      <div className="py-24 flex flex-col items-center justify-center gap-3">
-        <Loader2 className="h-8 w-8 text-[#52B788] animate-spin" />
-        <p className="text-xs text-muted-foreground">Loading investor portfolio & returns ledger...</p>
+      <div className="flex min-h-[400px] items-center justify-center p-12" role="status" aria-label="Loading">
+        <Loader2 className="h-8 w-8 animate-spin text-fg-quaternary" />
       </div>
     );
   }
 
+  const backLink = (
+    <div>
+      <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-sm font-semibold text-tertiary hover:text-secondary cursor-pointer">
+        <ArrowLeft className="size-4" /> Back to investors
+      </button>
+    </div>
+  );
+
   if (error || !profile) {
     return (
-      <div className="space-y-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-card dark:bg-stone-900 border border-border dark:border-stone-800 rounded-lg text-xs font-bold text-brand-secondary dark:text-[#52B788] hover:bg-stone-50 dark:hover:bg-stone-800 transition cursor-pointer"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Investors</span>
-        </button>
-
-        <div className="p-6 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 rounded-2xl flex items-start gap-3 text-rose-800 dark:text-rose-300">
-          <AlertCircle className="h-5 w-5 text-rose-500 shrink-0 mt-0.5" />
-          <div>
-            <h3 className="font-sans font-bold text-sm">Could Not Load Investor Profile</h3>
-            <p className="text-xs mt-1">{error || 'Profile record was not found.'}</p>
-          </div>
-        </div>
+      <div className="flex flex-col gap-6">
+        {backLink}
+        <Card title="We could not open this profile" subtitle={error || 'The account was not found.'}>
+          <button type="button" className={secondaryBtn} onClick={onBack}>Back to investors</button>
+        </Card>
       </div>
     );
   }
 
   const { investor, summary, farms, holdings, financials } = profile;
-  const initials = investor.name
-    .split(' ')
-    .filter(Boolean)
-    .map(n => n[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const initials = investor.name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase();
+  const today = new Date().toISOString().slice(0, 10);
+  const isOverdue = (f: { status: string; payoutDate: string }) =>
+    f.status === FinancialStatus.OVERDUE || (f.status !== FinancialStatus.PAID && !!f.payoutDate && f.payoutDate < today);
+  const overdue = financials.filter(isOverdue).reduce((n, f) => n + (f.payoutAmount || 0), 0);
+  const nextDue = financials
+    .filter(f => f.status !== FinancialStatus.PAID && !isOverdue(f) && f.payoutDate)
+    .sort((x, y) => x.payoutDate.localeCompare(y.payoutDate))[0];
+  const sortedPayouts = [...financials].sort((x, y) => (y.payoutDate || '').localeCompare(x.payoutDate || ''));
+  const shortDay = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+  const th = 'px-4 py-3 text-left text-xs font-medium text-tertiary md:px-6';
+  const td = 'px-4 py-3.5 text-sm text-tertiary md:px-6';
+
+  const statusBadge = (f: { status: string; payoutDate: string }) => {
+    if (f.status === FinancialStatus.PAID) return <BadgeWithDot type="modern" color="success" size="sm">Paid</BadgeWithDot>;
+    if (isOverdue(f)) return <BadgeWithDot type="modern" color="error" size="sm">Overdue</BadgeWithDot>;
+    if (f.status === FinancialStatus.PARTIAL) return <BadgeWithDot type="modern" color="blue" size="sm">Part paid</BadgeWithDot>;
+    return <BadgeWithDot type="modern" color="warning" size="sm">Pending</BadgeWithDot>;
+  };
+
+  const rowMenu = (label: string, onEdit: () => void, onDelete: () => void) => (
+    <Dropdown.Root>
+      <Dropdown.DotsButton aria-label={`Actions for ${label}`} />
+      <Dropdown.Popover className="w-44">
+        <Dropdown.Menu onAction={key => (key === 'edit' ? onEdit() : onDelete())}>
+          <Dropdown.Item id="edit" icon={Edit01} label="Edit" />
+          <Dropdown.Separator />
+          <Dropdown.Item id="delete" icon={Trash01} label="Delete" className="[&_*]:text-error-primary" />
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown.Root>
+  );
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Top Back Bar & Profile Hero */}
-      <div className="bg-card dark:bg-stone-900 border border-border dark:border-stone-800 rounded-2xl p-6 shadow-xs space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg text-xs font-bold text-brand-secondary dark:text-[#52B788] hover:bg-emerald-50/60 dark:hover:bg-stone-750 transition cursor-pointer"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to Investors Directory</span>
-          </button>
+    <div className="flex flex-col gap-6">
+      {backLink}
 
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-4">
+        <Avatar size="xl" initials={initials} src={investor.profilePhoto || null} alt={investor.name} />
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`text-[9.5px] font-extrabold px-3 py-1 rounded-full border ${
-                investor.role === UserRole.ADMIN
-                  ? 'bg-purple-50 dark:bg-purple-950/20 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-800/40'
-                  : investor.role === UserRole.FARM_MANAGER
-                  ? 'bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800/40'
-                  : 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40'
-              }`}
-            >
-              {investor.role.toUpperCase()}
-            </span>
-            <span
-              className={`text-[9.5px] font-extrabold px-3 py-1 rounded-full border ${
-                investor.isActive !== false
-                  ? 'bg-emerald-50/70 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/30'
-                  : 'bg-muted dark:bg-stone-800 text-muted-foreground dark:text-stone-400 border-border dark:border-stone-700'
-              }`}
-            >
-              {investor.isActive !== false ? 'ACTIVE ACCOUNT' : 'INACTIVE ACCOUNT'}
-            </span>
+            <h1 className="text-2xl font-bold text-foreground">{investor.name}</h1>
+            {investor.isActive !== false
+              ? <BadgeWithDot type="modern" color="success" size="sm">Can sign in</BadgeWithDot>
+              : <BadgeWithDot type="modern" color="gray" size="sm">Sign-in disabled</BadgeWithDot>}
+            {investor.role !== UserRole.INVESTOR && (
+              <Badge type="color" color="brand" size="sm">{investor.role === UserRole.ADMIN ? 'Admin' : 'Farm manager'}</Badge>
+            )}
           </div>
+          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5"><Mail01 className="size-4" aria-hidden="true" /> <a href={`mailto:${investor.email}`} className="hover:underline">{investor.email}</a></span>
+            {investor.phone && <span className="inline-flex items-center gap-1.5"><Phone className="size-4" aria-hidden="true" /> <a href={`tel:${investor.phone}`} className="hover:underline">{investor.phone}</a></span>}
+            <span>@{investor.username}</span>
+          </p>
         </div>
-
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 pt-2 border-t border-border dark:border-stone-800">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="h-16 w-16 rounded-xl bg-gradient-to-br from-[#1B4332] to-[#2D6A4F] text-white flex items-center justify-center font-extrabold text-xl shrink-0 shadow-md">
-              {initials}
-            </div>
-            <div className="min-w-0">
-              <h1 className="font-extrabold text-2xl text-brand-secondary dark:text-[#52B788] truncate">
-                {investor.name}
-              </h1>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-muted-foreground dark:text-stone-400">
-                <span className="text-[#2D6A4F] dark:text-emerald-400 font-semibold">@{investor.username}</span>
-                <span className="inline-flex items-center gap-1 text-[11px]">
-                  <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                  ID: {investor.id}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <div className="flex items-center gap-2 px-3.5 py-2.5 bg-muted/40 dark:bg-stone-800/70 rounded-lg border border-stone-200/70 dark:border-stone-700">
-              <Mail className="h-4 w-4 text-[#2D6A4F] dark:text-[#52B788] shrink-0" />
-              <span className="text-foreground dark:text-stone-200 font-medium">{investor.email}</span>
-            </div>
-            <div className="flex items-center gap-2 px-3.5 py-2.5 bg-muted/40 dark:bg-stone-800/70 rounded-lg border border-stone-200/70 dark:border-stone-700">
-              <Phone className="h-4 w-4 text-[#2D6A4F] dark:text-[#52B788] shrink-0" />
-              <span className="text-foreground dark:text-stone-200 font-medium">{investor.phone || 'Not provided'}</span>
-            </div>
-          </div>
         </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={secondaryBtn} disabled={holdings.length === 0} title={holdings.length === 0 ? 'Add a farm first' : undefined} onClick={() => setPayoutDialog({ open: true, payout: null })}>
+            <Plus className="size-4" /> Record payout
+          </button>
+          <button type="button" className={primaryBtn} onClick={() => setHoldingDialog({ open: true, holding: null })}>
+            <Plus className="size-4" /> Add farm
+          </button>
+        </div>
+      </header>
+
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <MetricCard
+          label="Invested"
+          value={compactNaira(summary.totalInvested)}
+          footnote={`${summary.totalPlots} ${summary.totalPlots === 1 ? 'farm' : 'farms'} on ${summary.totalFarms} ${summary.totalFarms === 1 ? 'estate' : 'estates'}`}
+        />
+        <MetricCard
+          label="Returns paid"
+          value={compactNaira(summary.totalPaidReturns)}
+          footnote={summary.totalInvested > 0 ? `${percent(summary.totalPaidReturns / summary.totalInvested)} of capital` : undefined}
+        />
+        <MetricCard
+          label="Still to pay"
+          value={compactNaira(summary.totalPendingReturns)}
+          footnote={nextDue ? `Next: ${compactNaira(nextDue.payoutAmount)} on ${shortDay(nextDue.payoutDate)}` : 'Nothing scheduled'}
+        />
+        <MetricCard
+          label="Overdue"
+          value={compactNaira(overdue)}
+          tone={overdue > 0 ? 'error' : undefined}
+          footnote={overdue > 0 ? 'Past the payout date and not marked paid' : 'Nothing overdue'}
+        />
       </div>
 
-      {/* Financial & Portfolio KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <div className="bg-card dark:bg-stone-900 p-5 rounded-xl border border-border dark:border-stone-800 shadow-xs flex items-center gap-4">
-          <div className="p-3.5 bg-[#1B4332]/10 dark:bg-emerald-950/50 text-brand-secondary dark:text-[#52B788] rounded-lg shrink-0">
-            <DollarSign className="h-6 w-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Amount Invested</p>
-            <p className="text-xl font-extrabold text-brand-secondary dark:text-stone-100 mt-0.5 truncate">
-              ₦{summary.totalInvested.toLocaleString()}
-            </p>
-            <p className="text-[10px] text-muted-foreground mt-0.5">
-              Across {summary.totalPlots} active plot{summary.totalPlots === 1 ? '' : 's'}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-card dark:bg-stone-900 p-5 rounded-xl border border-border dark:border-stone-800 shadow-xs flex items-center gap-4">
-          <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 rounded-lg shrink-0">
-            <TrendingUp className="h-6 w-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Returns Earned (Paid)</p>
-            <p className="text-xl font-extrabold text-emerald-700 dark:text-emerald-400 mt-0.5 truncate">
-              ₦{summary.totalPaidReturns.toLocaleString()}
-            </p>
-            <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 mt-0.5">
-              {summary.cumulativeRoiOnCapital}% cumulative capital return
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-card dark:bg-stone-900 p-5 rounded-xl border border-border dark:border-stone-800 shadow-xs flex items-center gap-4">
-          <div className="p-3.5 bg-[#D4A017]/10 text-[#D4A017] rounded-lg shrink-0">
-            <Award className="h-6 w-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Pending / Avg ROI</p>
-            <p className="text-xl font-extrabold text-foreground dark:text-stone-100 mt-0.5 truncate">
-              ₦{summary.totalPendingReturns.toLocaleString()}
-            </p>
-            <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
-              Avg Cycle Yield: {summary.averageRoiPercentage}%
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-card dark:bg-stone-900 p-5 rounded-xl border border-border dark:border-stone-800 shadow-xs flex items-center gap-4">
-          <div className="p-3.5 bg-[#52B788]/10 text-[#2D6A4F] dark:text-[#52B788] rounded-lg shrink-0">
-            <Sprout className="h-6 w-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Farm Estates Held</p>
-            <p className="text-xl font-extrabold text-foreground dark:text-stone-100 mt-0.5">
-              {summary.totalFarms} {summary.totalFarms === 1 ? 'Farm' : 'Farms'}
-            </p>
-            <p className="text-[10px] text-muted-foreground mt-0.5">
-              {financials.length} payout record{financials.length === 1 ? '' : 's'}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Farms Portfolio Section */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-extrabold text-lg text-brand-secondary dark:text-[#52B788]">
-              Farm Holdings Breakdown
-            </h2>
-            <p className="text-[11px] text-muted-foreground">
-              Estates where {investor.name} owns active or historical plot allocations
-            </p>
-          </div>
-        </div>
-
-        {farms.length === 0 ? (
-          <div className="bg-card dark:bg-stone-900 border border-border dark:border-stone-800 rounded-2xl p-10 text-center shadow-xs">
-            <Sprout className="h-10 w-10 text-gray-300 dark:text-stone-700 mx-auto mb-2" />
-            <h3 className="font-sans font-bold text-sm text-foreground dark:text-stone-300">No Farm Holdings Allocated</h3>
-            <p className="text-xs text-muted-foreground mt-1">
-              This investor currently does not have any farm plots assigned to their portfolio.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {farms.map((farm, idx) => (
-              <div
-                key={farm.id || `farm-${idx}`}
-                className="bg-card dark:bg-stone-900 border border-border dark:border-stone-800 rounded-2xl overflow-hidden shadow-xs flex flex-col justify-between group"
-              >
-                <div>
-                  <div className="relative h-36 bg-[#1B4332]/10 dark:bg-stone-800 overflow-hidden">
-                    {farm.coverImage ? (
-                      <img
-                        src={farm.coverImage}
-                        alt={farm.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#1B4332] to-[#2D6A4F] text-white/40">
-                        <Sprout className="h-12 w-12" />
-                      </div>
-                    )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
-                    <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
-                      <h3 className="font-bold text-base text-white truncate">{farm.name}</h3>
-                      <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-white/90 text-brand-secondary shrink-0">
-                        {farm.activePlotsCount} Plot{farm.activePlotsCount === 1 ? '' : 's'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="p-5 space-y-4">
-                    {(farm.location || farm.state) && (
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground dark:text-stone-400">
-                        <MapPin className="h-3.5 w-3.5 text-[#2D6A4F] dark:text-[#52B788] shrink-0" />
-                        <span className="truncate">
-                          {[farm.location, farm.state].filter(Boolean).join(', ')}
-                        </span>
-                      </div>
-                    )}
-
-                    {farm.cropTypes.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {farm.cropTypes.map((crop) => (
-                          <span
-                            key={crop}
-                            className="text-[9.5px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/30 text-brand-secondary dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/40"
-                          >
-                            {crop}
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+        <div className="order-2 flex min-w-0 flex-1 flex-col gap-6 xl:order-none">
+          <Card title="Farms" subtitle="Each farm this person owns" bodyClassName="p-0 md:p-0">
+            {holdings.length === 0 ? (
+              <EmptyNote>No farms yet. Use "Add farm" to record one.</EmptyNote>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px]">
+                  <thead className="border-b border-secondary bg-secondary">
+                    <tr>
+                      <th className={th}>Farm</th>
+                      <th className={th}>Started</th>
+                      <th className={cx(th, 'text-right')}>Invested</th>
+                      <th className={cx(th, 'text-right')}>Returns paid</th>
+                      <th className={th}><span className="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-secondary">
+                    {holdings.map(h => (
+                      <tr key={h.id} className={h.isActive ? '' : 'opacity-60'}>
+                        <td className={td}>
+                          {h.farmId ? (
+                            <button type="button" onClick={() => onSelectFarm(h.farmId!)} className="font-semibold text-primary hover:underline cursor-pointer">{h.farmName}</button>
+                          ) : (
+                            <span className="font-semibold text-primary">{h.farmName}</span>
+                          )}
+                          <span className="block">
+                            {plotLabel(h.plotNumber)} · {h.cropType} · {h.sizeHectares} {h.sizeUnit}{Number(h.sizeHectares) === 1 ? '' : 's'}
+                            {!h.isActive && ' · Inactive'}
                           </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-3 pt-3 border-t border-dashed border-border dark:border-stone-800">
-                      <div>
-                        <p className="text-[9.5px] uppercase text-muted-foreground font-bold">Invested</p>
-                        <p className="text-sm font-extrabold text-brand-secondary dark:text-stone-100 mt-0.5">
-                          ₦{farm.totalInvested.toLocaleString()}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[9.5px] uppercase text-muted-foreground font-bold">Returns Earned</p>
-                        <p className="text-sm font-extrabold text-emerald-700 dark:text-emerald-400 mt-0.5">
-                          ₦{farm.totalPaidReturns.toLocaleString()}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {farm.id && (
-                  <div className="px-5 pb-5">
-                    <button
-                      type="button"
-                      onClick={() => onSelectFarm(farm.id!)}
-                      className="w-full flex items-center justify-between px-4 py-2.5 rounded-lg bg-muted/40 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-stone-750 border border-border dark:border-stone-700 text-xs font-bold text-brand-secondary dark:text-[#52B788] transition cursor-pointer"
-                    >
-                      <span>Open Farm Estate</span>
-                      <ChevronRight className="h-4 w-4 text-[#D4A017]" />
-                    </button>
-                  </div>
-                )}
+                          {h.contractRef && <span className="block text-xs">Contract {h.contractRef}</span>}
+                        </td>
+                        <td className={cx(td, 'whitespace-nowrap')}>{shortDay(h.startDate)}</td>
+                        <td className={cx(td, 'text-right font-medium whitespace-nowrap text-primary tabular-nums')}>{formatNaira(h.investmentAmount)}</td>
+                        <td className={cx(td, 'text-right whitespace-nowrap tabular-nums')}>
+                          <span className="text-primary">{formatNaira(h.paidReturns)}</span>
+                          {h.investmentAmount > 0 && <span className="block text-xs">{percent(h.paidReturns / h.investmentAmount)}</span>}
+                        </td>
+                        <td className={cx(td, 'w-12 text-right')}>
+                          {rowMenu(
+                            `${h.farmName} ${h.plotNumber}`,
+                            () => setHoldingDialog({ open: true, holding: h }),
+                            () => deleteRecord(`/api/admin/holdings/${h.id}`, `Remove ${h.farmName}, ${plotLabel(h.plotNumber)} from this person?`, 'They will no longer own this farm. Payouts already recorded for it are kept. To keep the record but hide it, edit the farm and untick "Active" instead.')
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+            )}
+          </Card>
 
-      {/* Allocated Plots Table */}
-      <div className="bg-card dark:bg-stone-900 border border-border dark:border-stone-800 rounded-2xl shadow-xs overflow-hidden">
-        <div className="px-6 py-5 border-b border-border dark:border-stone-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Landmark className="h-5 w-5 text-[#2D6A4F] dark:text-[#52B788]" />
-            <div>
-              <h2 className="font-extrabold text-base text-brand-secondary dark:text-[#52B788]">
-                Allocated Plot Holdings
-              </h2>
-              <p className="text-[10px] text-muted-foreground">
-                Individual deeded plots, ownership shares, and capital deployed
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-muted dark:bg-stone-800 text-foreground/80 dark:text-stone-300">
-              {holdings.length} Plot{holdings.length === 1 ? '' : 's'}
-            </span>
-            <Button size="sm" onClick={() => setHoldingDialog({ open: true, holding: null })}><Plus /> Add holding</Button>
-          </div>
+          <Card title="Payouts" subtitle="Newest first" bodyClassName="p-0 md:p-0">
+            {financials.length === 0 ? (
+              <EmptyNote>No payouts recorded yet.</EmptyNote>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px]">
+                  <thead className="border-b border-secondary bg-secondary">
+                    <tr>
+                      <th className={th}>Period</th>
+                      <th className={th}>Farm</th>
+                      <th className={th}>Date</th>
+                      <th className={cx(th, 'text-right')}>Amount</th>
+                      <th className={th}>Status</th>
+                      <th className={th}><span className="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-secondary">
+                    {sortedPayouts.map(fin => (
+                      <tr key={fin.id}>
+                        <td className={cx(td, 'whitespace-nowrap font-medium text-primary')}>
+                          {fin.period} {fin.year}
+                          {fin.notes && <span className="block max-w-[160px] truncate text-xs font-normal text-tertiary" title={fin.notes}>{fin.notes}</span>}
+                        </td>
+                        <td className={cx(td, 'whitespace-nowrap')}>{fin.farmName} · {plotLabel(fin.plotNumber)}</td>
+                        <td className={cx(td, 'whitespace-nowrap')}>{shortDay(fin.payoutDate)}</td>
+                        <td className={cx(td, 'text-right whitespace-nowrap tabular-nums')}>
+                          <span className="font-medium text-primary">{formatNaira(fin.payoutAmount || 0)}</span>
+                          {fin.roiPercentage ? <span className="block text-xs">{fin.roiPercentage}% return</span> : null}
+                        </td>
+                        <td className={td}>{statusBadge(fin)}</td>
+                        <td className={cx(td, 'w-12 text-right')}>
+                          {rowMenu(
+                            `${fin.period} ${fin.year}`,
+                            () => setPayoutDialog({ open: true, payout: fin }),
+                            () => deleteRecord(`/api/admin/payouts/${fin.id}`, `Delete the ${fin.period} ${fin.year} payout?`, "It will be removed from this person's payouts and statements.")
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
         </div>
 
-        {holdings.length === 0 ? (
-          <div className="p-10 text-center text-xs text-muted-foreground">
-            No plot allocations recorded for this investor.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-border dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/40 text-muted-foreground uppercase text-[10px] tracking-wider">
-                  <th className="py-3.5 px-5 font-bold">Plot</th>
-                  <th className="py-3.5 px-3 font-bold">Farm Estate</th>
-                  <th className="py-3.5 px-3 font-bold">Crop</th>
-                  <th className="py-3.5 px-3 font-bold">Size</th>
-                  <th className="py-3.5 px-3 font-bold text-center">Ownership</th>
-                  <th className="py-3.5 px-3 font-bold text-right">Amount Invested</th>
-                  <th className="py-3.5 px-3 font-bold text-right">Returns Earned</th>
-                  <th className="py-3.5 px-3 font-bold">Contract Ref</th>
-                  <th className="py-3.5 px-3 font-bold text-center">Status</th>
-                  <th className="py-3.5 px-5 font-bold text-right"><span className="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border dark:divide-stone-800">
-                {holdings.map((h) => (
-                  <tr key={h.id} className="hover:bg-muted/50 dark:hover:bg-stone-800/40 transition">
-                    <td className="py-4 px-5 font-extrabold text-brand-secondary dark:text-[#52B788]">
-                      {h.plotNumber}
-                    </td>
-                    <td className="py-4 px-3 font-semibold text-foreground dark:text-stone-200">
-                      {h.farmId ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelectFarm(h.farmId!)}
-                          className="hover:underline text-left cursor-pointer text-brand-secondary dark:text-emerald-400"
-                        >
-                          {h.farmName}
-                        </button>
-                      ) : (
-                        h.farmName
-                      )}
-                    </td>
-                    <td className="py-4 px-3 text-[11px] text-foreground/80 dark:text-stone-300">
-                      {h.cropType}
-                    </td>
-                    <td className="py-4 px-3 text-muted-foreground dark:text-stone-400">
-                      {h.sizeHectares} {h.sizeUnit}
-                    </td>
-                    <td className="py-4 px-3 text-center font-bold text-foreground dark:text-stone-300">
-                      {h.ownershipPercentage}%
-                    </td>
-                    <td className="py-4 px-3 text-right font-extrabold text-brand-secondary dark:text-stone-100">
-                      ₦{(h.investmentAmount || 0).toLocaleString()}
-                    </td>
-                    <td className="py-4 px-3 text-right font-extrabold text-emerald-700 dark:text-emerald-400">
-                      ₦{(h.paidReturns || 0).toLocaleString()}
-                    </td>
-                    <td className="py-4 px-3 text-[11px] text-muted-foreground dark:text-stone-400">
-                      <div>{h.contractRef || '—'}</div>
-                      {h.startDate && (
-                        <div className="text-[9.5px] text-muted-foreground flex items-center gap-1 mt-0.5">
-                          <Calendar className="h-2.5 w-2.5" />
-                          <span>{h.startDate}</span>
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-4 px-5 text-center">
-                      <span
-                        className={`inline-block text-[9px] font-extrabold px-2.5 py-0.5 rounded-full border ${
-                          h.isActive !== false
-                            ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40'
-                            : 'bg-muted dark:bg-stone-800 text-muted-foreground dark:text-stone-400 border-border dark:border-stone-700'
-                        }`}
-                      >
-                        {h.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
-                      </span>
-                    </td>
-                    <td className="py-4 px-5 text-right whitespace-nowrap">
-                      <Button variant="ghost" size="icon" aria-label={`Edit holding ${h.plotNumber}`} title="Edit holding" onClick={() => setHoldingDialog({ open: true, holding: h })}><Pencil /></Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:bg-destructive/10"
-                        aria-label={`Delete holding ${h.plotNumber}`}
-                        title="Delete holding"
-                        onClick={() => deleteRecord(`/api/admin/holdings/${h.id}`, `Delete holding on ${h.farmName}, plot ${h.plotNumber}?`, 'The investor will no longer own this plot. Payouts already recorded for the plot are kept. To keep the record but hide it, edit the holding and untick "Active" instead.')}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Payouts & Returns History Table */}
-      <div className="bg-card dark:bg-stone-900 border border-border dark:border-stone-800 rounded-2xl shadow-xs overflow-hidden">
-        <div className="px-6 py-5 border-b border-border dark:border-stone-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <FileText className="h-5 w-5 text-[#D4A017]" />
-            <div>
-              <h2 className="font-extrabold text-base text-brand-secondary dark:text-[#52B788]">
-                Returns & Payouts History
-              </h2>
-              <p className="text-[10px] text-muted-foreground">
-                Audited yield disbursements and scheduled returns across all held plots
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-muted dark:bg-stone-800 text-foreground/80 dark:text-stone-300">
-              {financials.length} Record{financials.length === 1 ? '' : 's'}
-            </span>
-            <Button size="sm" disabled={holdings.length === 0} title={holdings.length === 0 ? 'Add a holding first' : undefined} onClick={() => setPayoutDialog({ open: true, payout: null })}><Plus /> Record payout</Button>
-          </div>
+        <div className="order-1 flex w-full min-w-0 flex-col gap-6 xl:order-none xl:w-[380px] xl:shrink-0">
+          <Card title="By estate" subtitle="Where their money is invested">
+            {farms.length === 0 ? (
+              <EmptyNote>No estates yet.</EmptyNote>
+            ) : (
+              <SplitBar
+                items={farms.map(f => ({
+                  id: f.id || f.name,
+                  label: f.name,
+                  value: f.totalInvested,
+                  detail: `${f.plotsCount} ${f.plotsCount === 1 ? 'farm' : 'farms'} · ${compactNaira(f.totalPaidReturns)} returned`
+                }))}
+                onSelect={id => farms.some(f => f.id === id) && onSelectFarm(id)}
+              />
+            )}
+          </Card>
         </div>
-
-        {financials.length === 0 ? (
-          <div className="p-10 text-center text-xs text-muted-foreground">
-            No financial payout or return records logged yet for this investor&apos;s plots.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-border dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/40 text-muted-foreground uppercase text-[10px] tracking-wider">
-                  <th className="py-3.5 px-5 font-bold">Cycle</th>
-                  <th className="py-3.5 px-3 font-bold">Farm & Plot</th>
-                  <th className="py-3.5 px-3 font-bold">Crop</th>
-                  <th className="py-3.5 px-3 font-bold text-right">Return Amount</th>
-                  <th className="py-3.5 px-3 font-bold text-center">Yield ROI %</th>
-                  <th className="py-3.5 px-3 font-bold">Payout Date</th>
-                  <th className="py-3.5 px-3 font-bold text-center">Status</th>
-                  <th className="py-3.5 px-3 font-bold">Notes</th>
-                  <th className="py-3.5 px-5 font-bold text-right"><span className="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border dark:divide-stone-800">
-                {financials.map((fin) => (
-                  <tr key={fin.id} className="hover:bg-muted/50 dark:hover:bg-stone-800/40 transition">
-                    <td className="py-4 px-5 font-sans font-bold text-brand-secondary dark:text-stone-100">
-                      {fin.period} {fin.year}
-                    </td>
-                    <td className="py-4 px-3">
-                      <div className="font-semibold text-foreground dark:text-stone-200">{fin.farmName}</div>
-                      <div className="text-[10px] text-muted-foreground">Plot {fin.plotNumber}</div>
-                    </td>
-                    <td className="py-4 px-3 text-[11px] text-foreground/80 dark:text-stone-300">
-                      {fin.cropType}
-                    </td>
-                    <td className="py-4 px-3 text-right font-extrabold text-brand-secondary dark:text-emerald-400">
-                      ₦{(fin.payoutAmount || 0).toLocaleString()}
-                    </td>
-                    <td className="py-4 px-3 text-center font-extrabold text-[#D4A017]">
-                      {fin.roiPercentage}%
-                    </td>
-                    <td className="py-4 px-3 text-[11px] text-muted-foreground dark:text-stone-400">
-                      {fin.payoutDate || '—'}
-                    </td>
-                    <td className="py-4 px-3 text-center">
-                      <span
-                        className={`inline-block px-2.5 py-0.5 text-[9px] font-extrabold uppercase rounded-full border ${getStatusBadgeClass(fin.status)}`}
-                      >
-                        {fin.status}
-                      </span>
-                    </td>
-                    <td className="py-4 px-3 text-muted-foreground dark:text-stone-400 max-w-[240px] truncate" title={fin.notes}>
-                      {fin.notes || '—'}
-                    </td>
-                    <td className="py-4 px-5 text-right whitespace-nowrap">
-                      <Button variant="ghost" size="icon" aria-label={`Edit payout ${fin.period} ${fin.year}`} title="Edit payout" onClick={() => setPayoutDialog({ open: true, payout: fin })}><Pencil /></Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:bg-destructive/10"
-                        aria-label={`Delete payout ${fin.period} ${fin.year}`}
-                        title="Delete payout"
-                        onClick={() => deleteRecord(`/api/admin/payouts/${fin.id}`, `Delete the ${fin.period} ${fin.year} payout?`, 'It will be removed from this investor\'s payouts and statements.')}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </div>
+
       <HoldingDialog
         token={token}
         open={holdingDialog.open}
