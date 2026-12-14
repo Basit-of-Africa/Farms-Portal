@@ -12,8 +12,9 @@ import { PageTitle, shortDate, todayLabel } from './ui/summary';
 import { AlertCircle, AlertTriangle, CheckCircle, Plus, Upload01 } from '@untitledui/icons';
 import { BadgeWithDot } from '@/components/base/badges/badges';
 import { FeaturedIcon } from '@/components/foundations/featured-icon/featured-icon';
-import { Card, EmptyNote, MetricCard, PayoutsChart, SplitBar, TotalChart, compactNaira, percent, type MonthPoint } from './dashboard/kit';
+import { Card, CardPagination, EmptyNote, MetricCard, PayoutsChart, SplitBar, TotalChart, compactNaira, percent, type MonthPoint } from './dashboard/kit';
 
+const ESTATES_PER_PAGE = 5;
 const secondaryBtn = 'inline-flex h-9 items-center rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover hover:text-secondary_hover cursor-pointer';
 import { formatNaira, plotLabel } from '../lib/utils';
 import { OPEN_FARM_UPDATE_EVENT } from './FarmUpdateDialog';
@@ -66,6 +67,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
 
   // Lists
   const [farms, setFarms] = useState<Farm[]>([]);
+  const [estatePage, setEstatePage] = useState(1);
   const [systemUsers, setSystemUsers] = useState<User[]>([]);
   const [systemPlots, setSystemPlots] = useState<any[]>([]);
 
@@ -648,6 +650,10 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
           onClick: () => openTool('assign')
         });
 
+        // Estates table, a page at a time (the page is kept in range if estates are removed)
+        const estatePages = Math.max(1, Math.ceil(farms.length / ESTATES_PER_PAGE));
+        const currentEstatePage = Math.min(estatePage, estatePages);
+        const pagedEstates = farms.slice((currentEstatePage - 1) * ESTATES_PER_PAGE, currentEstatePage * ESTATES_PER_PAGE);
         const capital = analytics?.capital ?? stats?.totalActiveInvestmentAmount ?? 0;
         const returnsPaid = analytics?.returnsPaid ?? stats?.totalPaidPayouts ?? 0;
         const last12 = series.filter(p => p.month <= thisMonth).slice(-12);
@@ -718,7 +724,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
 
                 <Card
                   title="Estates"
-                  subtitle="Returns paid as a share of what was invested in each estate"
+                  subtitle={`${farms.length} ${farms.length === 1 ? 'estate' : 'estates'}`}
                   bodyClassName="p-0 md:p-0"
                   action={onNavigate && (
                     <button onClick={() => onNavigate('ownership')} className={secondaryBtn}>Estates and owners</button>
@@ -740,7 +746,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
                         {farms.length === 0 && (
                           <tr><td colSpan={6} className="px-6 py-8 text-center text-tertiary">No estates yet. Use New → Estate to add one.</td></tr>
                         )}
-                        {farms.map(farm => {
+                        {pagedEstates.map(farm => {
                           const e = byEstate.find(x => x.id === farm.id);
                           const estateCapital = e?.capital ?? farm.totalInvestmentReceived ?? 0;
                           return (
@@ -773,6 +779,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
                       </tbody>
                     </table>
                   </div>
+                  <CardPagination label="Estates pages" page={currentEstatePage} total={estatePages} onPageChange={setEstatePage} />
                 </Card>
               </div>
 
