@@ -3,10 +3,11 @@
 // The caller shows this plan to the admin and applies it once they confirm.
 
 export const PAYOUT_IMPORT_TEMPLATE = [
-  'estate,plot,contractRef,investor,period,year,amount,returnPercent,payoutDate,status,notes',
-  'Adubiaro Estate,A-01,,,Q1,2027,130000,,2027-03-28,pending,',
-  ',,ADB-1002,,Q1,2027,,5,2027-03-28,pending,Amount worked out from the return',
-  'Ilora Palm Grove,,,ada@example.com,Q4,2026,170000,6,2026-12-28,paid,Paid by bank transfer'
+  'investor,estate,invested,plot,contractRef,period,year,amount,returnPercent,payoutDate,status,notes',
+  'tunde@example.com,,,,,Q1,2027,,5,2027-03-28,pending,Amount worked out from the return',
+  'ada@example.com,Ilora Palm Grove,,,,Q4,2026,170000,6,2026-12-28,paid,Paid by bank transfer',
+  'ada@example.com,,2600000,,,To date,2026,450000,,2026-12-14,paid,Returns paid before the portal',
+  ',Adubiaro Estate,,A-02,,Q2,2027,100000,,2027-06-28,pending,',
 ].join('\n');
 
 export interface ImportPlot {
@@ -103,6 +104,7 @@ const HEADER_ALIASES: Record<string, string[]> = {
   investor: ['investor', 'investorname', 'name', 'email', 'investoremail', 'username', 'owner'],
   period: ['period', 'quarter', 'month'],
   year: ['year'],
+  invested: ['invested', 'investedamount', 'investmentamount', 'amountinvested', 'investment'],
   amount: ['amount', 'payout', 'payoutamount', 'amountngn', 'payoutngn', 'naira', 'value'],
   returnPercent: ['returnpercent', 'return', 'roi', 'roipercent', 'roipercentage', 'returnpercentage', 'return%', 'percent'],
   payoutDate: ['payoutdate', 'date', 'duedate', 'paydate', 'paymentdate'],
@@ -197,12 +199,13 @@ export function planPayoutImport(
   if (!has('period')) missingColumns.push('period');
   if (!has('year')) missingColumns.push('year');
   if (!has('amount') && !has('returnPercent')) missingColumns.push('amount (or returnPercent)');
-  if (!has('plot') && !has('contractRef') && !(has('estate') && has('investor'))) missingColumns.push('plot or contractRef (or estate and investor)');
+  if (!has('plot') && !has('contractRef') && !has('investor')) missingColumns.push('investor (or plot or contractRef)');
   if (missingColumns.length) return { rows: [], counts, missingColumns };
 
   const activeHoldings = data.holdings.filter(h => h.isActive !== false);
   const farmById = new Map(data.farms.map(f => [f.id, f]));
   const seen = new Map<string, number>(); // plot+period+year → line
+  const usedPlots = new Map<string, Set<string>>(); // period+year → plots already given a payout by an earlier line
 
   const rows: PlannedRow[] = table.slice(1).map((cells, i) => {
     const line = i + 2;
@@ -231,17 +234,44 @@ export function planPayoutImport(
         plot = data.plots.find(p => p.farmId === estate.id && key(p.plotNumber || '') === key(v.plot));
         if (!plot) errors.push(`No plot "${v.plot}" in ${estate.name}.`);
       }
-    } else if (v.investor && estate) {
-      const person = data.users.find(u => [u.email, u.username, u.name].some(x => x && key(x) === key(v.investor)));
-      if (!person) errors.push(`No investor "${v.investor}".`);
+    } else if (v.investor) {
+      // Match by investor: their farm (in the estate, if one is given)
+      const wanted = key(v.investor);
+      const people = data.users.filter(u => [u.email, u.username, u.name].some(x => x && key(x) === wanted));
+      if (!people.length) errors.push(`No investor "${v.investor}".`);
+      else if (!estate && v.estate) { /* unknown estate already reported */ }
       else {
-        const inEstate = activeHoldings.filter(h => h.investorId === person.id && data.plots.find(p => p.id === h.plotId)?.farmId === estate.id);
-        if (inEstate.length === 1) { holding = inEstate[0]; plot = data.plots.find(p => p.id === holding!.plotId); }
-        else if (inEstate.length > 1) errors.push(`${person.name} has ${inEstate.length} farms in ${estate.name}. Add the plot or contract.`);
-        else errors.push(`${person.name} has no farm in ${estate.name}.`);
+        const ids = new Set(people.map(u => u.id));
+        let options = activeHoldings.filter(h => ids.has(h.investorId) && (!estate || data.plots.find(p => p.id === h.plotId)?.farmId === estate.id));
+        const where = estate ? ` in ${estate.name}` : '';
+        if (!options.length) errors.push(`${people[0].name} has no farm${where}.`);
+        else {
+          // Several farms: narrow by the amount invested, then skip farms an earlier line already paid for this period
+          const invested = v.invested ? parseAmount(v.invested) : NaN;
+          if (options.length > 1 && !isNaN(invested)) {
+            const same = options.filter(h => Math.abs((Number(h.investmentAmount) || 0) - invested) < 0.5);
+            if (same.length) options = same;
+          }
+          const periodKey = `${(normalizePeriod(v.period || '') || '').toLowerCase()}|${normalizePeriod(v.period || '') === 'To date' ? '' : v.year}`;
+          const used = usedPlots.get(periodKey) || new Set<string>();
+          const free = options.filter(h => !used.has(h.plotId));
+          const pool = free.length ? free : options;
+          const sameFarm = (a: ImportHolding, b: ImportHolding) =>
+            data.plots.find(p => p.id === a.plotId)?.farmId === data.plots.find(p => p.id === b.plotId)?.farmId &&
+            (Number(a.investmentAmount) || 0) === (Number(b.investmentAmount) || 0);
+          if (pool.length === 1 || pool.every(h => sameFarm(h, pool[0]))) {
+            holding = pool[0];
+            plot = data.plots.find(p => p.id === holding!.plotId);
+            if (options.length > 1) warnings.push(`${people[0].name} has ${options.length} farms${where}; this line was matched to plot ${plot?.plotNumber || '?'}.`);
+            used.add(holding.plotId);
+            usedPlots.set(periodKey, used);
+          } else {
+            errors.push(`${people[0].name} has ${pool.length} farms${where}. Add the estate, the amount invested, or the plot.`);
+          }
+        }
       }
     } else if (!errors.length) {
-      errors.push('Say which farm: a plot, a contract, or the estate and investor.');
+      errors.push('Say which farm: the investor, a plot or a contract.');
     }
 
     if (plot && estate && plot.farmId !== estate.id) errors.push(`That farm is in ${farmById.get(plot.farmId)?.name}, not ${estate.name}.`);

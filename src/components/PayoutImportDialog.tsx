@@ -138,14 +138,10 @@ export default function PayoutImportDialog({ open, onOpenChange, token, onImport
         {!plan ? (
           <div className="flex flex-col gap-5">
             <div className="text-sm text-tertiary">
-              <p>Each row is one payout to one farm. Say which farm with any of these:</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li>the <span className="font-medium text-secondary">estate</span> and <span className="font-medium text-secondary">plot</span>,</li>
-                <li>the farm's <span className="font-medium text-secondary">contract reference</span>, or</li>
-                <li>the <span className="font-medium text-secondary">estate</span> and the <span className="font-medium text-secondary">investor</span>'s email or username, if they own one farm there.</li>
-              </ul>
+              <p>Each row is one payout to one farm. Give the <span className="font-medium text-secondary">investor</span>'s email, username or name, and the payout goes to their farm.</p>
+              <p className="mt-2">If they own more than one farm, add the <span className="font-medium text-secondary">estate</span> or the <span className="font-medium text-secondary">amount invested</span> to say which. You can also name a farm directly with its estate and plot, or its contract reference.</p>
               <p className="mt-3">
-                Then give the <span className="font-medium text-secondary">period</span> (Q1–Q4, annual or a month), <span className="font-medium text-secondary">year</span>, <span className="font-medium text-secondary">amount</span> or
+                Then give the <span className="font-medium text-secondary">period</span> (Q1–Q4, annual, a month, or To date for returns paid before the portal), <span className="font-medium text-secondary">year</span>, <span className="font-medium text-secondary">amount</span> or
                 return %, <span className="font-medium text-secondary">payout date</span> and, if you like, the status (paid or pending) and a note. A payout already in the portal for the same farm and period is updated.
               </p>
             </div>
