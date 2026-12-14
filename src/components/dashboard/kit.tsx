@@ -278,3 +278,86 @@ export function SplitBar({ items, format = compactNaira, onSelect, max = 5 }: {
     </div>
   );
 }
+
+export interface PeriodPoint {
+  label: string; // e.g. "Q3 2026"
+  paid: number;
+  scheduled: number;
+  roi: number | null; // average return for the period, in percent
+}
+
+/** Payouts per period (quarter, month or year): paid and still to pay. */
+export function PeriodPayoutsChart({ data, height = 'h-64 md:h-72' }: { data: PeriodPoint[]; height?: string }) {
+  return (
+    <div className={cx('w-full', height)}>
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }} className="text-tertiary [&_.recharts-text]:text-xs">
+          <CartesianGrid vertical={false} stroke="currentColor" className="text-utility-neutral-100" />
+          <Legend verticalAlign="top" align="right" height={36} content={<ChartLegendContent />} />
+          <XAxis dataKey="label" {...axisProps} tickMargin={10} interval="preserveStartEnd" />
+          <YAxis {...axisProps} width={56} tickFormatter={v => compactNaira(Number(v))} />
+          <Tooltip content={<ChartTooltipContent />} cursor={{ className: 'fill-utility-neutral-200/30' }} formatter={v => compactNaira(Number(v))} />
+          <Bar dataKey="paid" name="Paid" stackId="p" fill="currentColor" className="text-utility-brand-600" maxBarSize={40} isAnimationActive={false} />
+          <Bar dataKey="scheduled" name="To be paid" stackId="p" fill="currentColor" className="text-utility-brand-200" radius={[4, 4, 0, 0]} maxBarSize={40} isAnimationActive={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+/** Average return per period, as a line. */
+export function PeriodReturnChart({ data, height = 'h-64 md:h-72' }: { data: PeriodPoint[]; height?: string }) {
+  return (
+    <div className={cx('w-full', height)}>
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} className="text-tertiary [&_.recharts-text]:text-xs">
+          <CartesianGrid vertical={false} stroke="currentColor" className="text-utility-neutral-100" />
+          <XAxis dataKey="label" {...axisProps} tickMargin={10} interval="preserveStartEnd" />
+          <YAxis {...axisProps} width={44} tickFormatter={v => `${v}%`} />
+          <Tooltip content={<ChartTooltipContent />} cursor={{ className: 'stroke-utility-neutral-300' }} formatter={v => `${v}%`} />
+          <Area
+            type="linear"
+            dataKey="roi"
+            name="Average return"
+            connectNulls
+            stroke="currentColor"
+            strokeWidth={2}
+            fill="none"
+            className="text-utility-brand-600"
+            dot={{ r: 3, className: 'fill-bg-primary stroke-utility-brand-600 stroke-2' }}
+            activeDot={{ r: 5, className: 'fill-bg-primary stroke-utility-brand-600 stroke-2' }}
+            isAnimationActive={false}
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+/** A row of joined buttons where one is selected (Untitled UI's button group). */
+export function Segmented<T extends string>({ options, value, onChange, label }: {
+  options: { value: T; label: ReactNode }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex shrink-0 overflow-hidden rounded-lg shadow-xs ring-1 ring-primary ring-inset">
+      {options.map((o, i) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={cx(
+            'inline-flex h-9 items-center gap-1.5 px-3.5 text-sm font-semibold whitespace-nowrap cursor-pointer',
+            i > 0 && 'border-l border-primary',
+            value === o.value ? 'bg-secondary text-primary' : 'bg-primary text-secondary hover:bg-primary_hover'
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
