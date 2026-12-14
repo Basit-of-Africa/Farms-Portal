@@ -89,7 +89,8 @@ test('bad values and missing columns are reported', () => {
   const p = plan('contractRef,period,year,amount,date,status\nNOPE,Q9,20x6,abc,31/31/2026,maybe');
   assert.equal(p.rows[0].action, 'error');
   assert.equal(p.rows[0].errors.length, 6);
-  assert.deepEqual(plan('name,amount\nAda,1').missingColumns, ['period', 'year', 'plot or contractRef (or estate and investor)']);
+  assert.deepEqual(plan('notes,amount\nAda,1').missingColumns, ['period', 'year', 'investor (or plot or contractRef)']);
+  assert.deepEqual(plan('name,amount\nAda,1').missingColumns, ['period', 'year']);
 });
 
 test('minimum return from settings is applied', () => {
@@ -101,6 +102,52 @@ test('minimum return from settings is applied', () => {
 test('the downloadable template is valid against matching data', () => {
   const p = planPayoutImport(PAYOUT_IMPORT_TEMPLATE, data);
   assert.deepEqual(p.missingColumns, []);
-  assert.equal(p.rows.length, 3);
-  assert.deepEqual(p.rows.map(r => r.action), ['add', 'add', 'add']);
+  assert.equal(p.rows.length, 4);
+  assert.deepEqual(p.rows.map(r => r.action), ['add', 'add', 'add', 'add']);
+  assert.deepEqual(p.rows.map(r => r.plotId), ['p2', 'p4', 'p1', 'p2']);
+});
+
+test('"To date" lump sums match the one already imported for that farm, whatever its year', () => {
+  assert.equal(normalizePeriod('To date'), 'To date');
+  assert.equal(normalizePeriod('paid to date'), 'To date');
+  const withLump = {
+    ...data,
+    payouts: [...data.payouts, { id: 'x2', plotId: 'p2', period: 'To date', year: 2025, roiPercentage: 10, payoutAmount: 200_000, payoutDate: '2025-06-01', status: 'paid', notes: '' }]
+  };
+  const p = planPayoutImport([
+    'estate,investor,period,year,amount,payoutDate,status',
+    'Adubiaro Estate,tunde@example.com,To date,2026,250000,2026-12-14,paid',
+    'Ilora Palm Grove,ada@example.com,to date,2026,90000,2026-12-14,paid',
+    'Ilora Palm Grove,ada@example.com,To date,2027,90000,2026-12-14,paid',
+    'Adubiaro Estate,ada@example.com,To date,2026,90000,2026-12-14,pending'
+  ].join('\n'), withLump);
+  assert.equal(p.rows[0].action, 'update');
+  assert.equal(p.rows[0].existingId, 'x2');
+  assert.equal(p.rows[1].action, 'add');
+  assert.equal(p.rows[2].action, 'error'); // second lump sum for the same farm
+  assert.equal(p.rows[3].action, 'error'); // a lump sum must be paid
+});
+
+test('matches by investor alone, using the amount invested and earlier lines to tell their farms apart', () => {
+  const two = {
+    ...data,
+    plots: [...data.plots, { id: 'p5', farmId: 'f2', plotNumber: 'B-02' }, { id: 'p6', farmId: 'f2', plotNumber: 'B-03' }],
+    holdings: [...data.holdings,
+      { investorId: 'u2', plotId: 'p5', investmentAmount: 500_000, contractRef: '' },
+      { investorId: 'u2', plotId: 'p6', investmentAmount: 500_000, contractRef: '' }],
+    payouts: []
+  };
+  const p = planPayoutImport([
+    'investor,invested,period,year,amount,payoutDate,status',
+    'tunde@example.com,2000000,Q1,2027,100000,2027-03-28,pending', // only farm with that amount: p2
+    'Tunde Bello,500000,Q1,2027,20000,2027-03-28,pending',          // p5 and p6 are alike: first one
+    'tunde,500000,Q1,2027,20000,2027-03-28,pending',                 // then the other
+    'tunde,500000,Q1,2027,20000,2027-03-28,pending',                 // none left: same farm twice
+    'ada@example.com,,Q1,2027,50000,2027-03-28,pending',             // Ada's two farms differ: needs more
+    'ada@example.com,,To date,2026,50000,2026-12-14,paid'            // still two farms
+  ].join('\n'), two);
+  assert.deepEqual(p.rows.map(r => r.plotId), ['p2', 'p5', 'p6', 'p5', undefined, undefined]);
+  assert.deepEqual(p.rows.map(r => r.action), ['add', 'add', 'add', 'error', 'error', 'error']);
+  const single = planPayoutImport('investor,period,year,amount,payoutDate\ntunde@example.com,Q1,2027,1,2027-03-28', data);
+  assert.equal(single.rows[0].plotId, 'p2'); // one farm, no estate needed
 });
