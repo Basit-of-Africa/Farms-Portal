@@ -175,6 +175,58 @@ export function verifyToken(token: string): TokenPayload | null {
 }
 
 // ---------------------------------------------------------------------------
+// Password reset links
+// ---------------------------------------------------------------------------
+
+export const RESET_TTL_SECONDS = 60 * 60;
+
+interface ResetPayload {
+  sub: string; // user id
+  exp: number;
+  fp: string; // fingerprint of the password and session version when the link was made
+}
+
+/** Changes whenever the password is changed or sessions are revoked, which retires older links. */
+function resetFingerprint(passwordHash: string | undefined, tokenVersion: number | undefined): string {
+  return crypto.createHash('sha256').update(`${passwordHash || ''}|${tokenVersion || 0}`).digest('base64url').slice(0, 22);
+}
+
+/**
+ * A signed, single-use reset link token. Nothing is stored: the token stops
+ * working after an hour, or as soon as the password changes (including by
+ * using the link), because its fingerprint no longer matches.
+ */
+export function issueResetToken(user: { id: string; password?: string; tokenVersion?: number }, now = Date.now()): string {
+  const payload: ResetPayload = { sub: user.id, exp: Math.floor(now / 1000) + RESET_TTL_SECONDS, fp: resetFingerprint(user.password, user.tokenVersion) };
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `r1.${body}.${sign(`r1.${body}`)}`;
+}
+
+/** Returns the user the reset token belongs to, or null if it is invalid, expired or already used. */
+export function verifyResetToken<U extends { id: string; password?: string; tokenVersion?: number }>(
+  token: unknown,
+  findUser: (id: string) => U | undefined,
+  now = Date.now()
+): U | null {
+  if (typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts[0] !== 'r1') return null;
+  const expected = Buffer.from(sign(`r1.${parts[1]}`));
+  const actual = Buffer.from(parts[2]);
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as ResetPayload;
+    if (typeof payload.sub !== 'string' || typeof payload.exp !== 'number' || typeof payload.fp !== 'string') return null;
+    if (payload.exp < Math.floor(now / 1000)) return null;
+    const user = findUser(payload.sub);
+    if (!user || resetFingerprint(user.password, user.tokenVersion) !== payload.fp) return null;
+    return user;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Login throttling (in-memory, per IP + username)
 // ---------------------------------------------------------------------------
 

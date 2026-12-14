@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2, Eye, EyeOff, ArrowLeft } from 'lucide-react';
-import { loginSchema, LoginInput } from '../lib/schemas';
+import { loginSchema, LoginInput, passwordSchema } from '../lib/schemas';
 
 interface LoginProps {
   onLoginSuccess: (token: string, user: any) => void;
@@ -16,10 +16,182 @@ interface LoginProps {
 const inputClass =
   'block h-11 w-full rounded-lg bg-primary px-3.5 text-md text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder outline-none focus:ring-2 focus:ring-brand aria-[invalid=true]:ring-error';
 
+const primaryBtn =
+  'inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand-solid px-4 text-md font-semibold text-white shadow-xs hover:bg-brand-solid_hover disabled:cursor-not-allowed disabled:opacity-70';
+const linkBtn = 'cursor-pointer text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover';
+
+function ErrorBox({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <div role="alert" className="rounded-lg bg-utility-red-50 px-3.5 py-3 text-sm text-utility-red-700 ring-1 ring-utility-red-200 ring-inset">
+      {message}
+    </div>
+  );
+}
+
+async function postJson(url: string, body: unknown) {
+  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+  return data;
+}
+
+/** "Forgot password?": asks for the username or email and sends the reset link. */
+function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
+  const [identifier, setIdentifier] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sentMessage, setSentMessage] = useState<string | null>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!identifier.trim()) return setError('Enter your username or email address.');
+    setBusy(true);
+    setError(null);
+    try {
+      const data = await postJson('/api/auth/forgot-password', { identifier: identifier.trim() });
+      setSentMessage(data.message || 'If that matches an account, we have emailed a link to choose a new password.');
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h1 className="text-center text-display-xs font-semibold text-primary">Reset your password</h1>
+      <p className="mt-2 text-center text-md text-tertiary">
+        Enter your username or email address and we'll email you a link to choose a new password.
+      </p>
+      {sentMessage ? (
+        <div className="mt-8 flex flex-col gap-5">
+          <div role="status" className="rounded-lg bg-utility-green-50 px-3.5 py-3 text-sm text-utility-green-700 ring-1 ring-utility-green-200 ring-inset">
+            {sentMessage}
+          </div>
+          <p className="text-sm text-tertiary">The link works once and stops working after an hour. Didn't get it? Wait a couple of minutes and ask again, or contact the Adubiaro team.</p>
+          <button type="button" onClick={onBack} className={primaryBtn}>Back to sign in</button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="mt-8 flex flex-col gap-5" noValidate>
+          <ErrorBox message={error} />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="id-identifier" className="text-sm font-medium text-secondary">Username or email</label>
+            <input
+              id="id-identifier"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoFocus
+              placeholder="Enter your username or email"
+              value={identifier}
+              onChange={e => setIdentifier(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <button id="btn-send-reset" type="submit" disabled={busy} className={primaryBtn}>
+            {busy && <Loader2 className="size-5 animate-spin" aria-hidden="true" />}
+            Email me a link
+          </button>
+          <button type="button" onClick={onBack} className={`${linkBtn} self-center`}>Back to sign in</button>
+        </form>
+      )}
+    </>
+  );
+}
+
+/** The page the reset email links to: choose a new password, then you're signed in. */
+function ResetPasswordForm({ token, onLoginSuccess, onRequestNew }: { token: string; onLoginSuccess: LoginProps['onLoginSuccess']; onRequestNew: () => void }) {
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [linkDead, setLinkDead] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const check = passwordSchema.safeParse(password);
+    if (!check.success) return setError(check.error.issues[0]?.message || 'Choose a stronger password.');
+    if (password !== confirm) return setError('The two passwords do not match.');
+    setBusy(true);
+    setError(null);
+    try {
+      const data = await postJson('/api/auth/reset-password', { token, newPassword: password });
+      window.history.replaceState(null, '', '/');
+      onLoginSuccess(data.token, data.user);
+    } catch (err: any) {
+      setError(err.message);
+      if (/expired|already been used/i.test(err.message)) setLinkDead(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h1 className="text-center text-display-xs font-semibold text-primary">Choose a new password</h1>
+      <p className="mt-2 text-center text-md text-tertiary">Use at least 8 characters, with at least one letter and one number.</p>
+      <form onSubmit={submit} className="mt-8 flex flex-col gap-5" noValidate>
+        <ErrorBox message={error} />
+        {linkDead ? (
+          <button type="button" onClick={onRequestNew} className={primaryBtn}>Ask for a new link</button>
+        ) : (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="id-new-password" className="text-sm font-medium text-secondary">New password</label>
+              <div className="relative">
+                <input
+                  id="id-new-password"
+                  type={show ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  autoFocus
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  className={`${inputClass} pr-11`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShow(v => !v)}
+                  aria-label={show ? 'Hide password' : 'Show password'}
+                  className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center text-fg-quaternary hover:text-fg-quaternary_hover"
+                >
+                  {show ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="id-confirm-password" className="text-sm font-medium text-secondary">Type it again</label>
+              <input
+                id="id-confirm-password"
+                type={show ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={confirm}
+                onChange={e => setConfirm(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <button id="btn-reset" type="submit" disabled={busy} className={primaryBtn}>
+              {busy && <Loader2 className="size-5 animate-spin" aria-hidden="true" />}
+              Save password and sign in
+            </button>
+          </>
+        )}
+      </form>
+    </>
+  );
+}
+
 export default function Login({ onLoginSuccess }: LoginProps) {
+  const resetToken = window.location.pathname === '/reset-password'
+    ? new URLSearchParams(window.location.search).get('token') || ''
+    : '';
+  const [mode, setMode] = useState<'signin' | 'forgot' | 'reset'>(resetToken ? 'reset' : 'signin');
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [showHelp, setShowHelp] = useState(false);
+  const backToSignIn = () => {
+    if (window.location.pathname !== '/') window.history.replaceState(null, '', '/');
+    setMode('signin');
+  };
   const {
     register,
     handleSubmit,
@@ -57,15 +229,20 @@ export default function Login({ onLoginSuccess }: LoginProps) {
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[440px] rounded-2xl bg-primary px-6 py-8 shadow-xs ring-1 ring-secondary ring-inset sm:px-8 sm:py-10">
             <img src="/logo.png" alt="Adubiaro Farms" width={444} height={317} className="mx-auto mb-5 h-24 w-auto" />
+            {mode === 'forgot' && <ForgotPasswordForm onBack={backToSignIn} />}
+            {mode === 'reset' && (
+              <ResetPasswordForm
+                token={resetToken}
+                onLoginSuccess={onLoginSuccess}
+                onRequestNew={() => { window.history.replaceState(null, '', '/'); setMode('forgot'); }}
+              />
+            )}
+            {mode === 'signin' && <>
             <h1 className="text-center text-display-xs font-semibold text-primary">Welcome back</h1>
             <p className="mt-2 text-center text-md text-tertiary">Sign in to your Adubiaro investor portal.</p>
 
             <form onSubmit={handleSubmit(onSubmit)} className="mt-8 flex flex-col gap-5" noValidate>
-              {serverError && (
-                <div role="alert" className="rounded-lg bg-utility-red-50 px-3.5 py-3 text-sm text-utility-red-700 ring-1 ring-utility-red-200 ring-inset">
-                  {serverError}
-                </div>
-              )}
+              <ErrorBox message={serverError} />
 
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="id-username" className="text-sm font-medium text-secondary">Username</label>
@@ -106,31 +283,22 @@ export default function Login({ onLoginSuccess }: LoginProps) {
               </div>
 
               <div className="-mt-1 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setShowHelp(v => !v)}
-                  aria-expanded={showHelp}
-                  className="cursor-pointer text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover"
-                >
+                <button type="button" onClick={() => { setServerError(null); setMode('forgot'); }} className={linkBtn}>
                   Forgot password?
                 </button>
               </div>
-              {showHelp && (
-                <p className="-mt-2 rounded-lg bg-secondary px-3.5 py-3 text-sm text-tertiary">
-                  Contact the Adubiaro team and we will email you new login details. For your safety, passwords can't be reset from this page.
-                </p>
-              )}
 
               <button
                 id="btn-submit"
                 type="submit"
                 disabled={isSubmitting}
-                className="mt-1 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand-solid px-4 text-md font-semibold text-white shadow-xs hover:bg-brand-solid_hover disabled:cursor-not-allowed disabled:opacity-70"
+                className={`mt-1 ${primaryBtn}`}
               >
                 {isSubmitting && <Loader2 className="size-5 animate-spin" aria-hidden="true" />}
                 Sign in
               </button>
             </form>
+            </>}
           </div>
         </div>
 
