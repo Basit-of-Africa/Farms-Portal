@@ -1,7 +1,7 @@
 {
-  "name": "Adubiaro Farm Estate Portal",
+  "name": "Adubiaro Farms portal",
   "short_name": "Adubiaro",
-  "description": "Premium Private Portal for Adubiaro Farm Estates Investors and Managers",
+  "description": "Investor and manager portal for Adubiaro Farms",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#1B4332",
@@ -9,15 +9,15 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/icon.jpg",
+      "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/jpeg",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/icon.jpg",
+      "src": "/icon-192.png",
       "sizes": "192x192",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any"
     }
   ]

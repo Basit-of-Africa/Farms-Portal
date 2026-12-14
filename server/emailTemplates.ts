@@ -36,6 +36,8 @@ export interface EmailDetail {
 
 export interface EmailContent {
   portalName: string;
+  /** Absolute URL of the logo shown above the card; the portal name is shown instead when missing */
+  logoUrl?: string;
   /** Short summary that email apps show next to the subject */
   preheader: string;
   heading: string;
@@ -47,6 +49,16 @@ export interface EmailContent {
   outro?: string[];
   /** Small print at the bottom (plain text) */
   footer: string;
+}
+
+/** The portal's logo, served next to the page the email links to (none for addresses that aren't http(s)). */
+export function logoUrlFor(link: string): string | undefined {
+  try {
+    const u = new URL(link);
+    return /^https?:$/.test(u.protocol) ? `${u.origin}/logo.png` : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Builds the HTML and plain-text versions of an email. */
@@ -86,7 +98,9 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COLORS.page};font-family:${FONT};">
   <tr><td align="center" style="padding:32px 16px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
-      <tr><td style="padding:0 4px 16px;font-size:15px;font-weight:700;color:${COLORS.brand};">${escapeHtml(c.portalName)}</td></tr>
+      <tr><td style="padding:0 4px 16px;font-size:15px;font-weight:700;color:${COLORS.brand};">${c.logoUrl
+        ? `<img src="${escapeHtml(c.logoUrl)}" width="112" alt="${escapeHtml(c.portalName)}" style="display:block;width:112px;max-width:112px;height:auto;border:0;">`
+        : escapeHtml(c.portalName)}</td></tr>
       <tr><td style="background:${COLORS.card};border:1px solid ${COLORS.border};border-radius:8px;padding:32px;">
         <h1 style="margin:0 0 20px;font-size:22px;line-height:1.3;font-weight:700;color:${COLORS.text};">${escapeHtml(c.heading)}</h1>
         ${c.intro.map(p).join('')}
@@ -145,6 +159,7 @@ export function loginDetailsEmail(i: LoginDetailsInput): { subject: string; html
 
   const { html, text } = renderEmail({
     portalName: i.portalName,
+    logoUrl: logoUrlFor(i.signInUrl),
     preheader: `Your username and temporary password for the ${i.portalName}.`,
     heading: i.hasSignedInBefore ? 'Your new login details' : 'Your login details',
     intro,
@@ -198,6 +213,7 @@ export function payoutNoticeEmail(i: {
 
   const { html, text } = renderEmail({
     portalName: i.portalName,
+    logoUrl: i.portalUrl ? logoUrlFor(i.portalUrl) : undefined,
     preheader: one ? `${i.items[0].label}: ${describe(i.items[0])}` : `${i.items.length} payouts have been recorded for you.`,
     heading: one ? 'A payout has been recorded for you' : `${i.items.length} payouts have been recorded for you`,
     intro: [`Hello ${firstName},`, `We have recorded the following ${one ? 'payout' : 'payouts'} on the ${i.portalName}.`],
