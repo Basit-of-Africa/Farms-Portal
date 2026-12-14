@@ -7,7 +7,7 @@
  */
 
 import React, { useState } from 'react';
-import { Stethoscope, Loader2, AlertTriangle, Info, XCircle, ChevronDown, CheckCircle2 } from 'lucide-react';
+import { Loader2, AlertTriangle, Info, XCircle, ChevronDown, CheckCircle2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
@@ -47,12 +47,12 @@ export default function DataHealthCard({ token }: { token: string }) {
   return (
     <Card id="data-health">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Stethoscope className="h-5 w-5" /> Data check</CardTitle>
-        <CardDescription>Looks for broken links between investors, holdings, plots and farms, duplicate accounts or farms, and records the screens would hide. It only reads; nothing is changed.</CardDescription>
+        <CardTitle>Data check</CardTitle>
+        <CardDescription>Looks for records that don't link up, such as a farm with no estate or two accounts with the same email. It only reads; nothing is changed.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div>
-          <Button onClick={run} disabled={loading}>{loading ? <Loader2 className="animate-spin" /> : <Stethoscope />} {report ? 'Run again' : 'Run data check'}</Button>
+          <Button variant="outline" onClick={run} disabled={loading}>{loading && <Loader2 className="animate-spin" />} {report ? 'Run again' : 'Run data check'}</Button>
         </div>
 
         {report && (

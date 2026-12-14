@@ -13,7 +13,7 @@ export const Tabs = TabsPrimitive.Root;
 
 export const TabsList = React.forwardRef<React.ElementRef<typeof TabsPrimitive.List>, React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>>(
   ({ className, ...props }, ref) => (
-    <TabsPrimitive.List ref={ref} className={cn('inline-flex flex-wrap items-center gap-1 rounded-xl bg-muted p-1', className)} {...props} />
+    <TabsPrimitive.List ref={ref} className={cn('flex w-full items-center gap-6 overflow-x-auto border-b border-secondary', className)} {...props} />
   )
 );
 TabsList.displayName = 'TabsList';
@@ -23,7 +23,7 @@ export const TabsTrigger = React.forwardRef<React.ElementRef<typeof TabsPrimitiv
     <TabsPrimitive.Trigger
       ref={ref}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-muted-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm [&_svg]:size-4',
+        '-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 border-transparent px-1 pb-3 text-sm font-semibold whitespace-nowrap text-tertiary transition-colors cursor-pointer hover:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:border-brand-solid data-[state=active]:text-brand-secondary [&_svg]:hidden',
         className
       )}
       {...props}
@@ -33,6 +33,6 @@ export const TabsTrigger = React.forwardRef<React.ElementRef<typeof TabsPrimitiv
 TabsTrigger.displayName = 'TabsTrigger';
 
 export const TabsContent = React.forwardRef<React.ElementRef<typeof TabsPrimitive.Content>, React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>>(
-  ({ className, ...props }, ref) => <TabsPrimitive.Content ref={ref} className={cn('mt-4 focus-visible:outline-none', className)} {...props} />
+  ({ className, ...props }, ref) => <TabsPrimitive.Content ref={ref} className={cn('mt-6 focus-visible:outline-none', className)} {...props} />
 );
 TabsContent.displayName = 'TabsContent';

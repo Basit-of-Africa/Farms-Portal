@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { MessageSquare, CornerDownRight, Trash2, Send, X, Shield, Star, UserCheck } from 'lucide-react';
+import { ChevronDown, MessageChatSquare } from '@untitledui/icons';
+import { Avatar } from '@/components/base/avatar/avatar';
 import { User, FarmUpdateComment } from '../types';
 import { useConfirm } from './ui/confirm';
 
@@ -24,6 +25,7 @@ export default function CommentsSection({
   const [replyText, setReplyText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
 
   // Group comments by parentId
   const rootComments = comments.filter(c => !c.parentId);
@@ -104,219 +106,116 @@ export default function CommentsSection({
     }
   };
 
-  // Helper to render role badge
-  const renderRoleBadge = (role: string) => {
-    switch (role) {
-      case 'admin':
-        return (
-          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-xs font-bold tracking-wider uppercase bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-900 rounded">
-            <Shield className="h-3.5 w-3.5" /> Admin
-          </span>
-        );
-      case 'farm_manager':
-        return (
-          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-xs font-bold tracking-wider uppercase bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-900 rounded">
-            <UserCheck className="h-3.5 w-3.5" /> Manager
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-xs font-bold tracking-wider uppercase bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-900 rounded">
-            <Star className="h-3.5 w-3.5" /> Investor
-          </span>
-        );
-    }
-  };
+  const roleName = (role: string) => (role === 'admin' ? 'Admin' : role === 'farm_manager' ? 'Farm manager' : null);
+  const initials = (name: string) => (name ? name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : '?');
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const inputCls =
+    'min-h-10 w-full resize-none rounded-lg bg-primary px-3 py-2 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand';
+  const sendCls =
+    'inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-brand-solid px-3.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover disabled:opacity-50 cursor-pointer';
 
-  // Helper to get initials
-  const getInitials = (name: string) => {
-    return name ? name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : '?';
-  };
-
-  // Render a comment node and its children recursively
   // Rendered as a plain function (not a nested component) so text boxes keep focus while typing
   const renderComment = (comment: FarmUpdateComment, depth = 0): React.ReactNode => {
     const childReplies = repliesByParent[comment.id] ? sortComments(repliesByParent[comment.id]) : [];
     const isReplying = replyingToId === comment.id;
     const canDelete = comment.userId === currentUser.id || currentUser.role === 'admin';
-
-    // Limit visible visual depth/padding-left to avoid excessive shrinking
-    const maxIndentDepth = 3;
-    const paddingLeftClass = depth > 0 ? (depth <= maxIndentDepth ? 'pl-4 md:pl-6 border-l border-border mt-2.5 ml-2 md:ml-3' : 'pl-2 mt-2.5') : '';
+    const role = roleName(comment.userRole);
 
     return (
-      <div key={comment.id} className={`group/comment ${paddingLeftClass}`} id={`comment-node-${comment.id}`}>
-        <div className="bg-muted/40 hover:bg-muted/70 p-3 rounded-lg border border-border transition-colors duration-150">
-          <div className="flex items-start justify-between gap-2.5">
-            <div className="flex items-center gap-2">
-              <div className="h-6 w-6 rounded-full bg-[#1B4332] text-white text-xs font-extrabold flex items-center justify-center shrink-0 shadow-sm">
-                {getInitials(comment.userName)}
-              </div>
-              <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2">
-                <span className="text-sm font-bold text-foreground">{comment.userName}</span>
-                <div className="flex items-center gap-1.5">
-                  {renderRoleBadge(comment.userRole)}
-                  <span className="text-xs text-muted-foreground">
-                    {new Date(comment.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' })} at{' '}
-                    {new Date(comment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                </div>
-              </div>
+      <div key={comment.id} className={depth > 0 ? 'mt-3 ml-3 border-l border-secondary pl-4' : ''} id={`comment-node-${comment.id}`}>
+        <div className="flex gap-3">
+          <Avatar size="xs" initials={initials(comment.userName)} alt="" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+              <span className="font-semibold text-primary">{comment.userName}</span>
+              {role && <span className="text-xs text-brand-secondary">{role}</span>}
+              <span className="text-xs text-tertiary">{when(comment.createdAt)}</span>
             </div>
-
-            {canDelete && (
+            <p className="mt-0.5 whitespace-pre-wrap text-sm text-secondary">{comment.content}</p>
+            <div className="mt-1 flex gap-3 text-xs font-semibold text-tertiary">
               <button
                 type="button"
-                onClick={() => handleDeleteComment(comment.id)}
-                className="opacity-60 hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive p-1.5 rounded hover:bg-destructive/10 transition cursor-pointer"
-                aria-label="Delete comment"
-                title="Delete comment thread"
+                className="hover:text-secondary cursor-pointer"
+                onClick={() => { setReplyingToId(isReplying ? null : comment.id); setReplyText(''); }}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                {isReplying ? 'Cancel' : 'Reply'}
               </button>
-            )}
-          </div>
-
-          <p className="text-sm text-foreground mt-1.5 font-sans whitespace-pre-wrap leading-relaxed pl-1">
-            {comment.content}
-          </p>
-
-          <div className="flex items-center gap-3 mt-2 pl-1 text-xs font-bold text-brand-secondary/80">
-            <button
-              type="button"
-              onClick={() => {
-                if (isReplying) {
-                  setReplyingToId(null);
-                  setReplyText('');
-                } else {
-                  setReplyingToId(comment.id);
-                  setReplyText('');
-                }
-              }}
-              className="flex items-center gap-1 hover:text-brand-secondary hover:underline transition cursor-pointer"
-            >
-              <CornerDownRight className="h-3.5 w-3.5 shrink-0" />
-              <span>{isReplying ? 'Cancel' : 'Reply'}</span>
-            </button>
+              {canDelete && (
+                <button type="button" className="hover:text-error-primary cursor-pointer" onClick={() => handleDeleteComment(comment.id)}>
+                  Delete
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Nested Reply Input Box */}
         {isReplying && (
-          <div className="pl-4 md:pl-6 border-l border-[#2D6A4F]/20 mt-2.5 ml-2 md:ml-3">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handlePostComment(replyText, comment.id);
+          <form
+            onSubmit={e => { e.preventDefault(); handlePostComment(replyText, comment.id); }}
+            className="mt-2 ml-9 flex items-end gap-2"
+          >
+            <textarea
+              value={replyText}
+              onChange={e => setReplyText(e.target.value)}
+              placeholder={`Reply to ${comment.userName}`}
+              aria-label={`Reply to ${comment.userName}`}
+              rows={1}
+              autoFocus
+              className={inputCls}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handlePostComment(replyText, comment.id); }
               }}
-              className="flex items-end gap-2 bg-muted/30 border border-[#2D6A4F]/20 p-2 rounded-lg"
-            >
-              <div className="flex-1">
-                <textarea
-                  value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  placeholder={`Reply to ${comment.userName}...`}
-                  rows={2}
-                  className="w-full text-xs bg-card text-foreground border border-input rounded-lg p-2 focus:outline-none focus:ring-1 focus:ring-ring resize-none"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handlePostComment(replyText, comment.id);
-                    }
-                  }}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <button
-                  type="submit"
-                  disabled={loading || !replyText.trim()}
-                  className="bg-brand-solid hover:bg-brand-solid/90 text-white p-2 rounded-lg transition cursor-pointer disabled:opacity-40 shadow-sm"
-                  title="Send reply" aria-label="Send reply"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReplyingToId(null);
-                    setReplyText('');
-                  }}
-                  className="bg-muted hover:bg-muted/70 text-muted-foreground p-2 rounded-lg transition cursor-pointer"
-                  title="Cancel reply" aria-label="Cancel reply"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </form>
-          </div>
+            />
+            <button type="submit" disabled={loading || !replyText.trim()} className={sendCls}>Reply</button>
+          </form>
         )}
 
-        {/* Recursively Render Replies */}
-        {childReplies.length > 0 && (
-          <div className="space-y-1">
-            {childReplies.map((reply) => renderComment(reply, depth + 1))}
-          </div>
-        )}
+        {childReplies.length > 0 && <div>{childReplies.map(reply => renderComment(reply, depth + 1))}</div>}
       </div>
     );
   };
 
   return (
-    <div className="mt-4 pt-3.5 border-t border-border space-y-4">
-      <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider pl-1">
-        <MessageSquare className="h-3.5 w-3.5 text-brand-secondary/80 shrink-0" />
-        <span>Comments ({comments.length})</span>
-      </div>
-
-      {error && (
-        <div className="p-2.5 bg-red-50 text-red-700 border border-red-100 rounded-lg text-xs">
-          {error}
-        </div>
-      )}
-
-      {/* Comment Thread */}
-      {comments.length === 0 ? (
-        <p className="text-xs text-muted-foreground italic pl-1">
-          No comments yet. Ask a question or share your thoughts.
-        </p>
-      ) : (
-        <div className="space-y-3 max-h-[350px] overflow-y-auto pr-1">
-          {sortComments(rootComments).map((comment) => renderComment(comment, 0))}
-        </div>
-      )}
-
-      {/* Root level comment Input box */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          handlePostComment(rootCommentText, null);
-        }}
-        className="flex items-end gap-2 bg-gray-50/50 border border-border p-2 rounded-lg"
+    <div className="border-t border-secondary pt-3">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-tertiary hover:text-secondary cursor-pointer"
       >
-        <div className="flex-1">
-          <textarea
-            value={rootCommentText}
-            onChange={(e) => setRootCommentText(e.target.value)}
-            placeholder="Write a comment…"
-            rows={2}
-            className="w-full text-xs bg-card text-foreground border border-input rounded-lg p-2 focus:outline-none focus:ring-1 focus:ring-ring resize-none"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                handlePostComment(rootCommentText, null);
-              }
-            }}
-          />
+        <MessageChatSquare className="size-4" />
+        {comments.length === 0 ? 'Comment' : `${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}`}
+        <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="mt-3 flex flex-col gap-4">
+          {error && <p role="alert" className="text-sm text-error-primary">{error}</p>}
+          {rootComments.length > 0 && (
+            <div className="flex max-h-[360px] flex-col gap-4 overflow-y-auto pr-1">
+              {sortComments(rootComments).map(comment => renderComment(comment, 0))}
+            </div>
+          )}
+          <form
+            onSubmit={e => { e.preventDefault(); handlePostComment(rootCommentText, null); }}
+            className="flex items-end gap-2"
+          >
+            <textarea
+              value={rootCommentText}
+              onChange={e => setRootCommentText(e.target.value)}
+              placeholder={comments.length === 0 ? 'Ask a question or leave a note' : 'Write a comment'}
+              aria-label="Write a comment"
+              rows={1}
+              className={inputCls}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handlePostComment(rootCommentText, null); }
+              }}
+            />
+            <button type="submit" disabled={loading || !rootCommentText.trim()} className={sendCls}>Post</button>
+          </form>
         </div>
-        <button
-          type="submit"
-          disabled={loading || !rootCommentText.trim()}
-          className="bg-brand-solid hover:bg-brand-solid/90 text-white p-2.5 rounded-lg transition cursor-pointer disabled:opacity-40 shrink-0 flex items-center justify-center shadow-sm"
-          title="Send comment" aria-label="Send comment"
-        >
-          <Send className="h-4 w-4" />
-        </button>
-      </form>
+      )}
     </div>
   );
 }
