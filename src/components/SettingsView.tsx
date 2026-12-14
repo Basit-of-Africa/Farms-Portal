@@ -204,7 +204,7 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
       }
       const data = await res.json();
       setSysSettings(data);
-      setSaveSysSuccess('Global settings updated and synchronized successfully across the system.');
+      setSaveSysSuccess('Settings saved.');
       if (triggerRefreshSignal) {
         triggerRefreshSignal();
       }

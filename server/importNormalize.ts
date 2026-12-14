@@ -99,7 +99,8 @@ alias('cropType', 'croptype', 'crop', 'cultivar');
 alias('investmentAmount', 'investmentamount', 'amountinvested', 'investedamount', 'investment', 'amount', 'capital', 'totalinvested', 'amountpaid', 'totalamount', 'investmentvalue');
 alias('ownershipPercentage', 'ownershippercentage', 'ownership', 'share', 'ownershippercent');
 alias('contractRef', 'contractref', 'contract', 'reference', 'contractno', 'contractnumber');
-alias('startDate', 'startdate', 'date', 'paymentdate', 'dateofpayment', 'investmentdate', 'datepaid', 'datepurchased');
+alias('startDate', 'startdate', 'date', 'paymentdate', 'dateofpayment', 'investmentdate', 'datepaid', 'datepurchased',
+  'effectivedate', 'dateeffective', 'effectivefrom', 'commencementdate', 'datestarted', 'purchasedate');
 alias('roiPaid', 'totalroipaid', 'roipaid', 'roi', 'returnspaid', 'totalreturns', 'roipaidtodate', 'totalroipaidtodate',
   'returnspaidtodate', 'returnpaid', 'returns', 'totalroi', 'roiamount', 'roiamountpaid', 'roireceived', 'returnsreceived',
   'profitpaid', 'dividendpaid', 'dividendspaid', 'payoutspaid', 'totalpayouts', 'amountreturned');
@@ -180,7 +181,8 @@ export function parseAmount(text: string): number | null {
  * (common when Excel stores phone numbers as numbers).
  */
 export function normalizePhone(text: string): { phone: string; assumedNigerian: boolean; unrecognised: boolean } {
-  const raw = String(text).trim();
+  // Spreadsheets that store phone numbers as numbers can export them as "8086068464.0"
+  const raw = String(text).trim().replace(/^(\d{7,15})\.0+$/, '$1');
   if (!raw) return { phone: '', assumedNigerian: false, unrecognised: false };
   const hasPlus = raw.startsWith('+') || raw.startsWith('00');
   const digits = raw.replace(/\D/g, '').replace(/^00/, '');
