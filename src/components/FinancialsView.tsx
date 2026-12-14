@@ -4,7 +4,8 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Download01, File06 } from '@untitledui/icons';
+import { AlertTriangle, Download01, File06, Upload01 } from '@untitledui/icons';
+import PayoutImportDialog from './PayoutImportDialog';
 import { ColumnDef } from '@tanstack/react-table';
 import { DataTable } from './ui/data-table';
 import { formatNaira } from '../lib/utils';
@@ -67,6 +68,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [chartView, setChartView] = useState<'amount' | 'return'>('amount');
+  const [importOpen, setImportOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'pending' | 'overdue'>('all');
   const isAdmin = user.role === 'admin';
 
@@ -420,17 +422,25 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
 
   return (
     <div id="financials-stage" className="flex flex-col gap-6">
+      {isAdmin && <PayoutImportDialog open={importOpen} onOpenChange={setImportOpen} token={token} onImported={fetchFinancials} />}
       <PageTitle
         title="Payouts"
         subtitle={isAdmin ? 'Returns paid and due to investors.' : 'The returns paid and due to you.'}
-        actions={financials.length > 0 && (
+        actions={(isAdmin || financials.length > 0) && (
           <>
+            {isAdmin && (
+              <button onClick={() => setImportOpen(true)} className={secondaryBtn}>
+                <Upload01 className="size-5 text-fg-quaternary" aria-hidden="true" /> Import payouts
+              </button>
+            )}
+            {financials.length > 0 && <>
             <button onClick={handleExportToCSV} className={secondaryBtn}>
               <Download01 className="size-5 text-fg-quaternary" aria-hidden="true" /> Download CSV
             </button>
             <button onClick={handleExportToPDF} className={primaryBtn}>
               <File06 className="size-5" aria-hidden="true" /> PDF statement
             </button>
+            </>}
           </>
         )}
       />
