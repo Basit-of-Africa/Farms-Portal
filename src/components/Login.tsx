@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Sprout, Loader2, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { loginSchema, LoginInput } from '../lib/schemas';
 
 interface LoginProps {
@@ -46,16 +46,17 @@ export default function Login({ onLoginSuccess }: LoginProps) {
     <div id="login-stage" className="flex min-h-screen bg-secondary">
       {/* Form side */}
       <div className="flex w-full flex-col px-4 py-8 sm:px-8 lg:w-1/2 lg:px-16">
-        <div className="flex items-center gap-2 text-brand-secondary">
-          <Sprout className="size-6" aria-hidden="true" />
-          <span className="text-md font-semibold text-primary">Adubiaro Farms</span>
-        </div>
+        <a
+          href="https://www.adubiarofarms.com"
+          className="inline-flex w-fit items-center gap-2 text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Back to adubiarofarms.com
+        </a>
 
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[440px] rounded-2xl bg-primary px-6 py-8 shadow-xs ring-1 ring-secondary ring-inset sm:px-8 sm:py-10">
-            <div className="mx-auto mb-5 flex size-12 items-center justify-center rounded-xl bg-brand-solid text-white">
-              <Sprout className="size-6" aria-hidden="true" />
-            </div>
+            <img src="/logo.png" alt="Adubiaro Farms" width={444} height={317} className="mx-auto mb-5 h-24 w-auto" />
             <h1 className="text-center text-display-xs font-semibold text-primary">Welcome back</h1>
             <p className="mt-2 text-center text-md text-tertiary">Sign in to your Adubiaro investor portal.</p>
 
