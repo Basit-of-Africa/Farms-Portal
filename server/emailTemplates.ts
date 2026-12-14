@@ -1,0 +1,169 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Emails sent by the portal: one plain, email-client-safe layout (tables and
+ * inline styles only) with a matching plain-text version.
+ */
+
+const COLORS = {
+  page: '#f4f4f0',
+  card: '#ffffff',
+  border: '#e4e4dc',
+  text: '#1f2420',
+  muted: '#5f665f',
+  brand: '#143427',
+  panel: '#f8f7f2'
+};
+
+const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+export function escapeHtml(text: string): string {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export interface EmailDetail {
+  label: string;
+  value: string;
+  /** A secret (e.g. a temporary password): shown in a monospace box and redacted in stored copies */
+  credential?: boolean;
+}
+
+export interface EmailContent {
+  portalName: string;
+  /** Short summary that email apps show next to the subject */
+  preheader: string;
+  heading: string;
+  /** Paragraphs before the details box (plain text) */
+  intro: string[];
+  details?: EmailDetail[];
+  button?: { label: string; url: string };
+  /** Paragraphs after the button (plain text) */
+  outro?: string[];
+  /** Small print at the bottom (plain text) */
+  footer: string;
+}
+
+/** Builds the HTML and plain-text versions of an email. */
+export function renderEmail(c: EmailContent): { html: string; text: string } {
+  const p = (t: string) =>
+    `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${COLORS.text};">${escapeHtml(t)}</p>`;
+
+  const detailsHtml = c.details?.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 24px;border:1px solid ${COLORS.border};border-radius:6px;background:${COLORS.panel};">
+        ${c.details
+          .map(
+            (d, i) => `<tr>
+          <td style="padding:12px 16px;${i ? `border-top:1px solid ${COLORS.border};` : ''}font-size:13px;color:${COLORS.muted};width:40%;">${escapeHtml(d.label)}</td>
+          <td style="padding:12px 16px;${i ? `border-top:1px solid ${COLORS.border};` : ''}font-size:15px;color:${COLORS.text};font-weight:600;">${
+            d.credential
+              ? `<span data-credential="1" style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',monospace;font-size:16px;letter-spacing:0.5px;">${escapeHtml(d.value)}</span>`
+              : escapeHtml(d.value)
+          }</td>
+        </tr>`
+          )
+          .join('')}
+      </table>`
+    : '';
+
+  const buttonHtml = c.button
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px;"><tr>
+        <td style="border-radius:6px;background:${COLORS.brand};">
+          <a href="${escapeHtml(c.button.url)}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">${escapeHtml(c.button.label)}</a>
+        </td></tr></table>
+      <p style="margin:0 0 24px;font-size:13px;line-height:1.5;color:${COLORS.muted};">Or copy this address into your browser:<br><a href="${escapeHtml(c.button.url)}" style="color:${COLORS.brand};word-break:break-all;">${escapeHtml(c.button.url)}</a></p>`
+    : '';
+
+  const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(c.heading)}</title></head>
+<body style="margin:0;padding:0;background:${COLORS.page};">
+<span style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(c.preheader)}</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COLORS.page};font-family:${FONT};">
+  <tr><td align="center" style="padding:32px 16px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+      <tr><td style="padding:0 4px 16px;font-size:15px;font-weight:700;color:${COLORS.brand};">${escapeHtml(c.portalName)}</td></tr>
+      <tr><td style="background:${COLORS.card};border:1px solid ${COLORS.border};border-radius:8px;padding:32px;">
+        <h1 style="margin:0 0 20px;font-size:22px;line-height:1.3;font-weight:700;color:${COLORS.text};">${escapeHtml(c.heading)}</h1>
+        ${c.intro.map(p).join('')}
+        ${detailsHtml}
+        ${buttonHtml}
+        ${(c.outro || []).map(p).join('')}
+      </td></tr>
+      <tr><td style="padding:16px 4px 0;font-size:12px;line-height:1.5;color:${COLORS.muted};">${escapeHtml(c.footer)}</td></tr>
+    </table>
+  </td></tr>
+</table>
+</body></html>`;
+
+  const text = [
+    c.heading,
+    '',
+    ...c.intro.flatMap(t => [t, '']),
+    ...(c.details || []).map(d => `${d.label}: ${d.value}`),
+    ...(c.details?.length ? [''] : []),
+    ...(c.button ? [`${c.button.label}: ${c.button.url}`, ''] : []),
+    ...(c.outro || []).flatMap(t => [t, '']),
+    '--',
+    c.footer
+  ].join('\n');
+
+  return { html, text };
+}
+
+export interface LoginDetailsInput {
+  portalName: string;
+  name: string;
+  username: string;
+  tempPassword: string;
+  signInUrl: string;
+  /** Where to get help; leave empty if there is none */
+  contactEmail?: string;
+  /** True if the person has signed in before (this is a reset) */
+  hasSignedInBefore: boolean;
+}
+
+/** The "login details" email sent to new investors and by "Send login details". */
+export function loginDetailsEmail(i: LoginDetailsInput): { subject: string; html: string; text: string } {
+  const firstName = (i.name || '').trim().split(/\s+/)[0] || 'there';
+  const intro = i.hasSignedInBefore
+    ? [
+        `Hello ${firstName},`,
+        `Here are new login details for the ${i.portalName}. The password you used before no longer works.`
+      ]
+    : [
+        `Hello ${firstName},`,
+        `An account has been set up for you on the ${i.portalName}. You can use it to see your farms, your payouts and updates from the estate.`
+      ];
+  const help = i.contactEmail
+    ? `If you weren't expecting this email or need help signing in, contact us at ${i.contactEmail}.`
+    : `If you weren't expecting this email, you can ignore it.`;
+
+  const { html, text } = renderEmail({
+    portalName: i.portalName,
+    preheader: `Your username and temporary password for the ${i.portalName}.`,
+    heading: i.hasSignedInBefore ? 'Your new login details' : 'Your login details',
+    intro,
+    details: [
+      { label: 'Username', value: i.username },
+      { label: 'Temporary password', value: i.tempPassword, credential: true }
+    ],
+    button: { label: 'Sign in', url: i.signInUrl },
+    outro: [
+      'When you sign in, you will be asked to choose your own password.',
+      help,
+      'We will never ask you for your password by phone, text or email.'
+    ],
+    footer: `${i.portalName}. This email contains login details, so please do not forward it.`
+  });
+
+  return {
+    subject: i.hasSignedInBefore ? `Your new login details for the ${i.portalName}` : `Your login details for the ${i.portalName}`,
+    html,
+    text
+  };
+}

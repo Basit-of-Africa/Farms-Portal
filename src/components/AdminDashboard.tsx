@@ -269,7 +269,9 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'User setup error');
 
-      setUserSuccessMessage(`Account created for ${data.name}. Temporary password: ${data.temporaryPassword}. It was also emailed to them, and they must change it when they first sign in.`);
+      setUserSuccessMessage(data.emailSent
+        ? `Account created for ${data.name}. Temporary password: ${data.temporaryPassword}. It was also emailed to them, and they must change it when they first sign in.`
+        : `Account created for ${data.name}. Temporary password: ${data.temporaryPassword}. The email to them could not be sent (see Messages → Sent emails), so give them this password yourself. They must change it when they first sign in.`);
       setNewUsername('');
       setNewName('');
       setNewEmail('');

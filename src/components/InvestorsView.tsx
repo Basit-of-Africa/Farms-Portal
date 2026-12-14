@@ -182,11 +182,17 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
         })
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        showSuccess(action === 'send-login-details'
-          ? `Login details emailed to ${data.count} investor(s). Each must choose a new password at first sign-in.`
-          : `Bulk action completed successfully! Updated ${data.count} investor accounts.`);
+      const data = await readJsonResponse(res);
+      {
+        if (action === 'send-login-details') {
+          const sentText = `Login details emailed to ${data.count} ${data.count === 1 ? 'person' : 'people'}. They will choose their own password when they sign in.`;
+          if (data.failed) {
+            setError(`${data.failed} ${data.failed === 1 ? 'email' : 'emails'} could not be sent, so ${data.failed === 1 ? 'that person keeps their' : 'those people keep their'} old password. See Messages → Sent emails for the reason.`);
+          }
+          if (data.count) showSuccess(sentText);
+        } else {
+          showSuccess(`Updated ${data.count} ${data.count === 1 ? 'account' : 'accounts'}.`);
+        }
         
         // Save to Recent Actions Toast for Undo functionality
         if (data.previousStates && data.previousStates.length > 0) {
@@ -207,12 +213,9 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
         setSelectedUserIds([]); // Clear selection
         fetchInvestors(); // Refresh list
         if (triggerRefreshSignal) triggerRefreshSignal();
-      } else {
-        const errData = await res.json();
-        setError(errData.error || 'Bulk action failed.');
       }
-    } catch (err) {
-      setError('Failed to execute bulk action.');
+    } catch (err: any) {
+      setError(err.message || 'That could not be completed. Please try again.');
     } finally {
       setActionLoading(false);
     }
