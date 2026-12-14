@@ -130,6 +130,8 @@ export function normalizePeriod(raw: string): string | null {
   const q = v.match(/^q(?:uarter)?\s*([1-4])$/) || v.match(/^([1-4])(?:st|nd|rd|th)? quarter$/);
   if (q) return `Q${q[1]}`;
   if (['annual', 'annually', 'year', 'yearly', 'full year'].includes(v)) return 'annual';
+  // Returns paid before the portal, kept as one lump sum per farm (the investor import uses the same period)
+  if (['to date', 'todate', 'total to date', 'paid to date', 'before portal', 'before the portal'].includes(v)) return 'To date';
   const m = MONTHS.findIndex(name => v.length >= 3 && name.startsWith(v));
   if (m >= 0) return MONTHS[m].charAt(0).toUpperCase() + MONTHS[m].slice(1);
   return null;
@@ -249,8 +251,8 @@ export function planPayoutImport(
 
     // 2. Period and year
     const period = v.period ? normalizePeriod(v.period) : null;
-    if (!v.period) errors.push('Period is missing (for example Q1, annual or March).');
-    else if (!period) errors.push(`Period "${v.period}" is not recognised. Use Q1–Q4, annual or a month.`);
+    if (!v.period) errors.push('Period is missing (for example Q1, annual, March or To date).');
+    else if (!period) errors.push(`Period "${v.period}" is not recognised. Use Q1–Q4, annual, a month, or To date for returns paid before the portal.`);
     const year = Number(v.year);
     if (!v.year) errors.push('Year is missing.');
     else if (!Number.isInteger(year) || year < 2000 || year > 2100) errors.push(`Year "${v.year}" is not a year.`);
@@ -285,7 +287,10 @@ export function planPayoutImport(
     if (v.status && !status) errors.push(`Status "${v.status}" is not recognised. Use paid, pending or overdue.`);
 
     // 5. Repeats in the file, and payouts already in the portal
-    const dupKey = plot && period && year ? `${plot.id}|${period.toLowerCase()}|${year}` : '';
+    const lumpSum = period === 'To date';
+    if (lumpSum && status && status !== 'paid') errors.push('A "To date" payout records returns already paid, so its status must be paid.');
+    // One "To date" payout per farm, whatever the year
+    const dupKey = plot && period && year ? `${plot.id}|${period.toLowerCase()}|${lumpSum ? '' : year}` : '';
     if (dupKey) {
       const earlier = seen.get(dupKey);
       if (earlier) errors.push(`Same farm and period as line ${earlier}.`);
@@ -317,7 +322,7 @@ export function planPayoutImport(
     };
     planned.record = record;
 
-    const existing = data.payouts.find(p => p.plotId === record.plotId && String(p.period).toLowerCase() === record.period.toLowerCase() && Number(p.year) === year);
+    const existing = data.payouts.find(p => p.plotId === record.plotId && String(p.period).toLowerCase() === record.period.toLowerCase() && (lumpSum || Number(p.year) === year));
     if (!existing) {
       planned.action = 'add';
       return planned;

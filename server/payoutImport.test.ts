@@ -104,3 +104,24 @@ test('the downloadable template is valid against matching data', () => {
   assert.equal(p.rows.length, 3);
   assert.deepEqual(p.rows.map(r => r.action), ['add', 'add', 'add']);
 });
+
+test('"To date" lump sums match the one already imported for that farm, whatever its year', () => {
+  assert.equal(normalizePeriod('To date'), 'To date');
+  assert.equal(normalizePeriod('paid to date'), 'To date');
+  const withLump = {
+    ...data,
+    payouts: [...data.payouts, { id: 'x2', plotId: 'p2', period: 'To date', year: 2025, roiPercentage: 10, payoutAmount: 200_000, payoutDate: '2025-06-01', status: 'paid', notes: '' }]
+  };
+  const p = planPayoutImport([
+    'estate,investor,period,year,amount,payoutDate,status',
+    'Adubiaro Estate,tunde@example.com,To date,2026,250000,2026-12-14,paid',
+    'Ilora Palm Grove,ada@example.com,to date,2026,90000,2026-12-14,paid',
+    'Ilora Palm Grove,ada@example.com,To date,2027,90000,2026-12-14,paid',
+    'Adubiaro Estate,ada@example.com,To date,2026,90000,2026-12-14,pending'
+  ].join('\n'), withLump);
+  assert.equal(p.rows[0].action, 'update');
+  assert.equal(p.rows[0].existingId, 'x2');
+  assert.equal(p.rows[1].action, 'add');
+  assert.equal(p.rows[2].action, 'error'); // second lump sum for the same farm
+  assert.equal(p.rows[3].action, 'error'); // a lump sum must be paid
+});
