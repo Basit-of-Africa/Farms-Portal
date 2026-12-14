@@ -16,7 +16,6 @@ import {
 import { ArrowDown, ArrowUp } from '@untitledui/icons';
 import { ChartLegendContent, ChartTooltipContent } from '@/components/application/charts/charts-base';
 import { BadgeWithIcon } from '@/components/base/badges/badges';
-import { ProgressBarBase } from '@/components/base/progress-indicators/progress-indicators';
 import { cx } from '@/utils/cx';
 
 export interface MonthPoint {
@@ -207,30 +206,75 @@ export function TotalChart({ series, dataKey, name, height = 'h-64 md:h-72' }: {
   );
 }
 
-/** A labelled share bar, used for capital by estate. */
-export function ShareRow({ label, detail, value, ratio, onClick }: {
-  label: string;
-  detail?: string;
-  value: string;
-  ratio: number;
-  onClick?: () => void;
-}) {
-  const Wrapper = onClick ? 'button' : 'div';
-  return (
-    <Wrapper
-      {...(onClick ? { type: 'button' as const, onClick } : {})}
-      className={cx('flex w-full flex-col gap-2 text-left', onClick && 'cursor-pointer rounded-lg outline-focus-ring focus-visible:outline-2')}
-    >
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="min-w-0 truncate text-sm font-medium text-primary">{label}</span>
-        <span className="shrink-0 text-sm font-semibold text-primary tabular-nums">{value}</span>
-      </div>
-      <ProgressBarBase value={Math.round(ratio * 1000) / 10} />
-      {detail && <span className="text-xs text-tertiary">{detail}</span>}
-    </Wrapper>
-  );
-}
-
 export function EmptyNote({ children }: { children: ReactNode }) {
   return <p className="py-6 text-center text-sm text-tertiary">{children}</p>;
+}
+
+// Shades for the estate split, darkest first; anything past the fifth estate is grouped as "Other".
+const SPLIT_SHADES = ['bg-utility-brand-700', 'bg-utility-brand-500', 'bg-utility-brand-300', 'bg-utility-brand-200', 'bg-utility-neutral-300', 'bg-utility-neutral-200'];
+
+export interface SplitItem {
+  id: string;
+  label: string;
+  value: number;
+  detail?: string;
+}
+
+/**
+ * One bar split by share, with a compact row per item underneath:
+ * a short way to show how money is spread across estates.
+ */
+export function SplitBar({ items, format = compactNaira, onSelect, max = 5 }: {
+  items: SplitItem[];
+  format?: (n: number) => string;
+  onSelect?: (id: string) => void;
+  max?: number;
+}) {
+  const sorted = [...items].sort((a, b) => b.value - a.value);
+  const shown = sorted.slice(0, max);
+  const rest = sorted.slice(max);
+  const rows: (SplitItem & { other?: boolean })[] = rest.length
+    ? [...shown, { id: '__other', label: `${rest.length} other ${rest.length === 1 ? 'estate' : 'estates'}`, value: rest.reduce((s, i) => s + i.value, 0), other: true }]
+    : shown;
+  const total = rows.reduce((s, r) => s + r.value, 0);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-tertiary" aria-hidden="true">
+        {total > 0 && rows.map((r, i) => (
+          <div key={r.id} className={cx('h-full first:rounded-l-full last:rounded-r-full', SPLIT_SHADES[r.other ? SPLIT_SHADES.length - 1 : i])} style={{ width: `${(r.value / total) * 100}%` }} />
+        ))}
+      </div>
+      <ul className="flex flex-col">
+        {rows.map((r, i) => {
+          const share = total > 0 ? r.value / total : 0;
+          const clickable = onSelect && !r.other;
+          const inner = (
+            <>
+              <span className={cx('size-2 shrink-0 rounded-full', SPLIT_SHADES[r.other ? SPLIT_SHADES.length - 1 : i])} aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-primary">{r.label}</span>
+                {r.detail && <span className="block truncate text-xs text-tertiary">{r.detail}</span>}
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block text-sm font-semibold text-primary tabular-nums">{format(r.value)}</span>
+                <span className="block text-xs text-tertiary tabular-nums">{percent(share, 0)}</span>
+              </span>
+            </>
+          );
+          return (
+            <li key={r.id}>
+              {clickable ? (
+                <button type="button" onClick={() => onSelect!(r.id)} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-primary_hover cursor-pointer">
+                  {inner}
+                </button>
+              ) : (
+                <div className="flex items-center gap-3 py-2">{inner}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }

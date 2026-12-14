@@ -12,7 +12,7 @@ import { PageTitle, shortDate, todayLabel } from './ui/summary';
 import { AlertCircle, AlertTriangle, CheckCircle, Plus, Upload01 } from '@untitledui/icons';
 import { BadgeWithDot } from '@/components/base/badges/badges';
 import { FeaturedIcon } from '@/components/foundations/featured-icon/featured-icon';
-import { Card, EmptyNote, MetricCard, PayoutsChart, ShareRow, TotalChart, compactNaira, percent, type MonthPoint } from './dashboard/kit';
+import { Card, EmptyNote, MetricCard, PayoutsChart, SplitBar, TotalChart, compactNaira, percent, type MonthPoint } from './dashboard/kit';
 
 const secondaryBtn = 'inline-flex h-9 items-center rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover hover:text-secondary_hover cursor-pointer';
 import { formatNaira, plotLabel } from '../lib/utils';
@@ -697,154 +697,148 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
               )}
             </div>
 
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-              <Card
-                className="xl:col-span-2"
-                title="Payouts"
-                subtitle={`${compactNaira(paidLast12)} paid in the last 12 months · ${compactNaira(upcoming)} still to pay`}
-                action={onNavigate && (
-                  <button onClick={() => onNavigate('financials')} className={secondaryBtn}>View payouts</button>
-                )}
-              >
-                {series.length ? <PayoutsChart series={series} thisMonth={thisMonth} /> : <EmptyNote>No payouts recorded yet.</EmptyNote>}
-              </Card>
+            <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+              <div className="flex min-w-0 flex-col gap-6 xl:col-span-2">
+                <Card
+                  title="Payouts"
+                  subtitle={`${compactNaira(paidLast12)} paid in the last 12 months · ${compactNaira(upcoming)} still to pay`}
+                  action={onNavigate && (
+                    <button onClick={() => onNavigate('financials')} className={secondaryBtn}>View payouts</button>
+                  )}
+                >
+                  {series.length ? <PayoutsChart series={series} thisMonth={thisMonth} /> : <EmptyNote>No payouts recorded yet.</EmptyNote>}
+                </Card>
 
-              <Card title="Needs attention" subtitle={items.length ? `${items.length} ${items.length === 1 ? 'item' : 'items'}` : 'All clear'} bodyClassName="p-0 md:p-0">
-                {items.length === 0 ? (
-                  <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
-                    <FeaturedIcon icon={CheckCircle} color="success" theme="light" size="lg" />
-                    <p className="text-sm text-tertiary">Nothing needs your attention right now.</p>
+                <Card
+                  title="Capital invested"
+                  subtitle="Total invested by clients at the end of each month"
+                >
+                  {series.length ? <TotalChart series={series.filter(p => p.month <= thisMonth)} dataKey="capitalTotal" name="Capital invested" /> : <EmptyNote>No investments yet.</EmptyNote>}
+                </Card>
+
+                <Card
+                  title="Estates"
+                  subtitle="Returns paid as a share of what was invested in each estate"
+                  bodyClassName="p-0 md:p-0"
+                  action={onNavigate && (
+                    <button onClick={() => onNavigate('ownership')} className={secondaryBtn}>Estates and owners</button>
+                  )}
+                >
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-secondary bg-secondary text-xs font-medium text-tertiary">
+                          <th scope="col" className="px-4 py-3 text-left font-medium md:px-6">Estate</th>
+                          <th scope="col" className="px-4 py-3 text-right font-medium">Investors</th>
+                          <th scope="col" className="px-4 py-3 text-right font-medium">Capital</th>
+                          <th scope="col" className="px-4 py-3 text-right font-medium">Returns paid</th>
+                          <th scope="col" className="px-4 py-3 text-left font-medium">Status</th>
+                          <th scope="col" className="px-4 py-3 md:pr-6"><span className="sr-only">Actions</span></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-secondary">
+                        {farms.length === 0 && (
+                          <tr><td colSpan={6} className="px-6 py-8 text-center text-tertiary">No estates yet. Use New → Estate to add one.</td></tr>
+                        )}
+                        {farms.map(farm => {
+                          const e = byEstate.find(x => x.id === farm.id);
+                          const estateCapital = e?.capital ?? farm.totalInvestmentReceived ?? 0;
+                          return (
+                            <tr key={farm.id} className="hover:bg-primary_hover">
+                              <th scope="row" className="px-4 py-4 text-left font-normal md:px-6">
+                                <button onClick={() => onSelectFarm(farm.id)} className="text-left cursor-pointer">
+                                  <span className="block font-medium text-primary hover:underline">{farm.name}</span>
+                                  <span className="block text-tertiary">{[farm.location, farm.state].filter(Boolean).join(', ')}</span>
+                                </button>
+                              </th>
+                              <td className="px-4 py-4 text-right text-tertiary tabular-nums">{e?.investors ?? farm.investorCount ?? 0}</td>
+                              <td className="px-4 py-4 text-right font-medium text-primary tabular-nums whitespace-nowrap">{formatNaira(estateCapital)}</td>
+                              <td className="px-4 py-4 text-right tabular-nums whitespace-nowrap">
+                                <span className="block text-primary">{formatNaira(e?.returnsPaid ?? 0)}</span>
+                                {estateCapital > 0 && <span className="block text-xs text-tertiary">{percent((e?.returnsPaid ?? 0) / estateCapital)}</span>}
+                              </td>
+                              <td className="px-4 py-4">
+                                <BadgeWithDot type="modern" size="sm" color={farm.isActive !== false ? 'success' : 'gray'}>
+                                  {farm.isActive !== false ? 'Active' : 'Inactive'}
+                                </BadgeWithDot>
+                              </td>
+                              <td className="px-4 py-4 text-right md:pr-6">
+                                <button onClick={ev => handleQuickEditFarm(farm, ev)} className="text-sm font-semibold text-tertiary hover:text-secondary cursor-pointer">
+                                  Edit
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
-                ) : (
-                  <ul className="divide-y divide-secondary">
-                    {items.map(item => (
-                      <li key={item.title} className="flex gap-3 px-4 py-4 md:px-6">
-                        <FeaturedIcon
-                          icon={item.tone === 'gray' ? AlertCircle : AlertTriangle}
-                          color={item.tone === 'gray' ? 'gray' : item.tone}
-                          theme="light"
-                          size="sm"
-                        />
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <p className="text-sm font-semibold text-primary">{item.title}</p>
-                          <p className="text-sm text-tertiary">{item.detail}</p>
-                          <button onClick={item.onClick} className="mt-1 self-start text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover cursor-pointer">
-                            {item.action}
+                </Card>
+              </div>
+
+              <div className="order-first flex min-w-0 flex-col gap-6 xl:order-none">
+                <Card title="Needs attention" subtitle={items.length ? `${items.length} ${items.length === 1 ? 'item' : 'items'}` : 'All clear'} bodyClassName="p-0 md:p-0">
+                  {items.length === 0 ? (
+                    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+                      <FeaturedIcon icon={CheckCircle} color="success" theme="light" size="lg" />
+                      <p className="text-sm text-tertiary">Nothing needs your attention right now.</p>
+                    </div>
+                  ) : (
+                    <ul className="divide-y divide-secondary">
+                      {items.map(item => (
+                        <li key={item.title} className="flex gap-3 px-4 py-4 md:px-6">
+                          <FeaturedIcon
+                            icon={item.tone === 'gray' ? AlertCircle : AlertTriangle}
+                            color={item.tone === 'gray' ? 'gray' : item.tone}
+                            theme="light"
+                            size="sm"
+                          />
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <p className="text-sm font-semibold text-primary">{item.title}</p>
+                            <p className="text-sm text-tertiary">{item.detail}</p>
+                            <button onClick={item.onClick} className="mt-1 self-start text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover cursor-pointer">
+                              {item.action}
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+
+                <Card title="Capital by estate" subtitle={`${compactNaira(capital)} across ${byEstate.length} active ${byEstate.length === 1 ? 'estate' : 'estates'}`}>
+                  {byEstate.length === 0 ? (
+                    <EmptyNote>No estates yet.</EmptyNote>
+                  ) : (
+                    <SplitBar
+                      items={byEstate.map(e => ({
+                        id: e.id,
+                        label: e.name,
+                        value: e.capital,
+                        detail: `${e.investors} ${e.investors === 1 ? 'investor' : 'investors'} · ${e.plotsTaken}/${e.plots} plots taken`
+                      }))}
+                      onSelect={onSelectFarm}
+                    />
+                  )}
+                </Card>
+
+                <Card title="Recent farm updates" bodyClassName="p-0 md:p-0">
+                  {updates.length === 0 ? (
+                    <EmptyNote>No updates posted yet.</EmptyNote>
+                  ) : (
+                    <ul className="divide-y divide-secondary">
+                      {updates.map(u => (
+                        <li key={u.id}>
+                          <button onClick={() => onSelectFarm(u.farmId)} className="w-full px-4 py-4 text-left hover:bg-primary_hover cursor-pointer md:px-6">
+                            <p className="text-sm font-medium text-primary">{u.title}</p>
+                            <p className="mt-0.5 text-sm text-tertiary">{[u.farmName, u.postedByName, shortDate(u.createdAt)].filter(Boolean).join(' · ')}</p>
                           </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-              <Card
-                className="xl:col-span-2"
-                title="Capital invested"
-                subtitle="Total invested by clients at the end of each month"
-              >
-                {series.length ? <TotalChart series={series.filter(p => p.month <= thisMonth)} dataKey="capitalTotal" name="Capital invested" /> : <EmptyNote>No investments yet.</EmptyNote>}
-              </Card>
-
-              <Card title="Capital by estate" subtitle={`${byEstate.length} active ${byEstate.length === 1 ? 'estate' : 'estates'}`}>
-                {byEstate.length === 0 ? (
-                  <EmptyNote>No estates yet.</EmptyNote>
-                ) : (
-                  <div className="flex flex-col gap-5">
-                    {byEstate.map(e => (
-                      <ShareRow
-                        key={e.id}
-                        label={e.name}
-                        value={compactNaira(e.capital)}
-                        ratio={e.share}
-                        detail={`${percent(e.share, 0)} of capital · ${e.investors} ${e.investors === 1 ? 'investor' : 'investors'} · ${e.plotsTaken} of ${e.plots} plots taken`}
-                        onClick={() => onSelectFarm(e.id)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </Card>
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-              <Card
-                className="xl:col-span-2"
-                title="Estates"
-                subtitle="Returns paid as a share of what was invested in each estate"
-                bodyClassName="p-0 md:p-0"
-                action={onNavigate && (
-                  <button onClick={() => onNavigate('ownership')} className={secondaryBtn}>Estates and owners</button>
-                )}
-              >
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-secondary bg-secondary text-xs font-medium text-tertiary">
-                        <th scope="col" className="px-4 py-3 text-left font-medium md:px-6">Estate</th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">Investors</th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">Capital</th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">Returns paid</th>
-                        <th scope="col" className="px-4 py-3 text-left font-medium">Status</th>
-                        <th scope="col" className="px-4 py-3 md:pr-6"><span className="sr-only">Actions</span></th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-secondary">
-                      {farms.length === 0 && (
-                        <tr><td colSpan={6} className="px-6 py-8 text-center text-tertiary">No estates yet. Use New → Estate to add one.</td></tr>
-                      )}
-                      {farms.map(farm => {
-                        const e = byEstate.find(x => x.id === farm.id);
-                        const estateCapital = e?.capital ?? farm.totalInvestmentReceived ?? 0;
-                        return (
-                          <tr key={farm.id} className="hover:bg-primary_hover">
-                            <th scope="row" className="px-4 py-4 text-left font-normal md:px-6">
-                              <button onClick={() => onSelectFarm(farm.id)} className="text-left cursor-pointer">
-                                <span className="block font-medium text-primary hover:underline">{farm.name}</span>
-                                <span className="block text-tertiary">{[farm.location, farm.state].filter(Boolean).join(', ')}</span>
-                              </button>
-                            </th>
-                            <td className="px-4 py-4 text-right text-tertiary tabular-nums">{e?.investors ?? farm.investorCount ?? 0}</td>
-                            <td className="px-4 py-4 text-right font-medium text-primary tabular-nums whitespace-nowrap">{formatNaira(estateCapital)}</td>
-                            <td className="px-4 py-4 text-right tabular-nums whitespace-nowrap">
-                              <span className="block text-primary">{formatNaira(e?.returnsPaid ?? 0)}</span>
-                              {estateCapital > 0 && <span className="block text-xs text-tertiary">{percent((e?.returnsPaid ?? 0) / estateCapital)}</span>}
-                            </td>
-                            <td className="px-4 py-4">
-                              <BadgeWithDot type="modern" size="sm" color={farm.isActive !== false ? 'success' : 'gray'}>
-                                {farm.isActive !== false ? 'Active' : 'Inactive'}
-                              </BadgeWithDot>
-                            </td>
-                            <td className="px-4 py-4 text-right md:pr-6">
-                              <button onClick={ev => handleQuickEditFarm(farm, ev)} className="text-sm font-semibold text-tertiary hover:text-secondary cursor-pointer">
-                                Edit
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-
-              <Card title="Recent farm updates" bodyClassName="p-0 md:p-0">
-                {updates.length === 0 ? (
-                  <EmptyNote>No updates posted yet.</EmptyNote>
-                ) : (
-                  <ul className="divide-y divide-secondary">
-                    {updates.map(u => (
-                      <li key={u.id}>
-                        <button onClick={() => onSelectFarm(u.farmId)} className="w-full px-4 py-4 text-left hover:bg-primary_hover cursor-pointer md:px-6">
-                          <p className="text-sm font-medium text-primary">{u.title}</p>
-                          <p className="mt-0.5 text-sm text-tertiary">{[u.farmName, u.postedByName, shortDate(u.createdAt)].filter(Boolean).join(' · ')}</p>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+              </div>
             </div>
           </div>
         );
