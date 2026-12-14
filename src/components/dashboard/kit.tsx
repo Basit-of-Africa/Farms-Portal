@@ -13,7 +13,8 @@ import {
   XAxis,
   YAxis
 } from 'recharts';
-import { ArrowDown, ArrowUp } from '@untitledui/icons';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from '@untitledui/icons';
+import { Button } from '@/components/base/buttons/button';
 import { ChartLegendContent, ChartTooltipContent } from '@/components/application/charts/charts-base';
 import { BadgeWithIcon } from '@/components/base/badges/badges';
 import { cx } from '@/utils/cx';
@@ -359,5 +360,31 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * Footer for a paged table inside a card ("Page 1 of 3", Previous, Next),
+ * after Untitled UI's minimal card pagination.
+ */
+export function CardPagination({ page, total, onPageChange, label = 'Pagination' }: {
+  page: number;
+  total: number;
+  onPageChange: (page: number) => void;
+  label?: string;
+}) {
+  if (total <= 1) return null;
+  return (
+    <nav aria-label={label} className="flex items-center justify-between gap-3 border-t border-secondary px-4 py-3 md:px-6">
+      <Button color="secondary" size="sm" iconLeading={ArrowLeft} isDisabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+        <span className="max-sm:sr-only">Previous</span>
+      </Button>
+      <span className="text-sm font-medium text-secondary" aria-live="polite">
+        Page {page} of {total}
+      </span>
+      <Button color="secondary" size="sm" iconTrailing={ArrowRight} isDisabled={page >= total} onClick={() => onPageChange(page + 1)}>
+        <span className="max-sm:sr-only">Next</span>
+      </Button>
+    </nav>
   );
 }
