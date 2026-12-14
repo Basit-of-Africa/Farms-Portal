@@ -91,5 +91,5 @@ export function emailOutcome(sent?: number, failed?: number): string {
   const f = Number(failed) || 0;
   const sentText = s === 1 ? '1 investor was emailed.' : `${s} investors were emailed.`;
   if (!f) return sentText;
-  return `${sentText} ${f} ${f === 1 ? 'email' : 'emails'} could not be sent; see the email outbox for the reason.`;
+  return `${sentText} ${f} ${f === 1 ? 'email' : 'emails'} could not be sent; see Messages for the reason.`;
 }

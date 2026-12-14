@@ -4,40 +4,43 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { 
-  Mail, 
-  Calendar, 
-  User, 
-  FileText, 
-  Send, 
-  ChevronRight, 
-  Inbox, 
-  Sparkles, 
-  CheckCircle2, 
-  AlertTriangle, 
-  HelpCircle, 
-  XCircle, 
-  Paperclip,
-  Search,
-  Users,
-  CheckSquare,
-  Square,
-  Trash2,
-  FileVideo,
-  RefreshCw
-} from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle, Edit05, Paperclip, SearchLg, Send01, Trash01, UploadCloud02 } from '@untitledui/icons';
 import { SimulatedEmail, User as UserType, UserRole } from '../types';
 import { readJsonResponse, shrinkImage, emailOutcome } from '../lib/utils';
+import { PageTitle } from './ui/summary';
+import { Avatar } from '@/components/base/avatar/avatar';
+import { BadgeWithDot } from '@/components/base/badges/badges';
+import { Card, CardPagination, MetricCard, Segmented, percent } from './dashboard/kit';
+
+const EMAILS_PER_PAGE = 20;
+const secondaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer';
+const primaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-3.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer';
+const controlCls = 'h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand';
+const initialsOf = (name: string) => name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase();
+const sentence = (s: string) => { const t = s.replace(/[_-]+/g, ' ').trim().toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
+/** "14:05" today, "12 Dec" this year, otherwise "12 Dec 2025" */
+function when(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString('en-GB', d.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
 interface EmailOutboxProps {
   token: string;
   refreshSignal: number;
+  role: UserRole;
 }
 
-export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) {
+export default function EmailOutbox({ token, refreshSignal, role }: EmailOutboxProps) {
   const [emails, setEmails] = useState<SimulatedEmail[]>([]);
   const [selectedEmail, setSelectedEmail] = useState<SimulatedEmail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [emailFilter, setEmailFilter] = useState<'all' | 'failed' | 'unread'>('all');
+  const [emailQuery, setEmailQuery] = useState('');
+  const [emailPage, setEmailPage] = useState(1);
 
   // Broadcast related state variables
   const [activeTab, setActiveTab] = useState<'logs' | 'broadcast'>('logs');
@@ -66,11 +69,10 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
       if (res.ok) {
         const val = await res.json();
         setEmails(val);
-        if (val.length > 0) {
-          setSelectedEmail(val[0]);
-        }
       }
-    } catch {} finally {
+    } catch {
+      // Leave the list empty; the page shows "No emails yet"
+    } finally {
       setLoading(false);
     }
   };
@@ -90,8 +92,8 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
         const investorUsers = data.filter(u => u.role === UserRole.INVESTOR);
         setInvestors(investorUsers);
       }
-    } catch (err) {
-      console.error('Failed to fetch investors list:', err);
+    } catch {
+      // The recipient list stays empty; the page says so
     }
   };
 
@@ -210,11 +212,9 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
         // Refresh emails list so the logs show up
         fetchEmails();
         
-        // Auto-switch to logs tab after a short delay
-        setTimeout(() => {
-          setActiveTab('logs');
-          setBroadcastSuccess(null);
-        }, 2500);
+        // Back to the sent emails, where the confirmation stays visible
+        setSelectedEmail(null);
+        setActiveTab('logs');
       }
     } catch (err: any) {
       setBroadcastError(err.message || 'The message could not be sent. Please try again.');
@@ -223,524 +223,424 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
     }
   };
 
+  // ---- Derived figures for the sent-emails view ----
+  const statusOf = (e: SimulatedEmail): 'delivered' | 'failed' | 'logged' =>
+    e.deliveryStatus === 'delivered' ? 'delivered' : e.deliveryStatus === 'failed' ? 'failed' : 'logged';
+  const sorted = [...emails].sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)));
+  const since30 = new Date(Date.now() - 30 * 864e5).toISOString();
+  const last30 = sorted.filter(e => String(e.sentAt) >= since30);
+  const failedCount = emails.filter(e => statusOf(e) === 'failed').length;
+  const deliveredCount = emails.filter(e => statusOf(e) === 'delivered').length;
+  const readCount = emails.filter(e => e.isRead).length;
+  const unreadCount = emails.length - readCount;
+
+  const q = emailQuery.trim().toLowerCase();
+  const visibleEmails = sorted.filter(e => {
+    if (emailFilter === 'failed' && statusOf(e) !== 'failed') return false;
+    if (emailFilter === 'unread' && e.isRead) return false;
+    if (!q) return true;
+    return String(e.to).toLowerCase().includes(q) || String(e.subject).toLowerCase().includes(q) || String(e.category || '').toLowerCase().includes(q);
+  });
+  const pages = Math.max(1, Math.ceil(visibleEmails.length / EMAILS_PER_PAGE));
+  const page = Math.min(emailPage, pages);
+  const pagedEmails = visibleEmails.slice((page - 1) * EMAILS_PER_PAGE, page * EMAILS_PER_PAGE);
+  const current = selectedEmail && emails.some(e => e.id === selectedEmail.id) ? selectedEmail : sorted[0] || null;
+
+  const canSend = role === UserRole.ADMIN || role === UserRole.FARM_MANAGER;
+  // Delivery details only matter to the people who run the portal
+  const staff = canSend;
+  const composing = canSend && activeTab === 'broadcast';
+
+  const resetCompose = () => {
+    setBroadcastForm({ subject: '', body: '' });
+    setSelectedInvestorIds([]);
+    setSearchQuery('');
+    setIsMarketingBroadcast(false);
+    setBroadcastError(null);
+    handleRemoveAttachment();
+  };
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center p-12 min-h-[400px]">
-        <div className="animate-spin rounded-full h-10 w-10 border-4 border-[#1B4332] border-t-transparent animate-fade-in" />
+      <div className="flex min-h-[400px] items-center justify-center gap-2 text-sm text-tertiary">
+        <RefreshCw className="size-4 animate-spin" aria-hidden="true" /> Loading messages…
       </div>
     );
   }
 
   return (
-    <div id="email-outbox-stage" className="space-y-8 animate-fade-in">
-      
-      {/* Tab Switcher & Title */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-6 rounded-xl border border-border shadow-sm">
-        <div>
-          <h1 className="font-sans font-bold text-2xl text-foreground tracking-tight flex items-center gap-2">
-            <span>Messages</span>
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">Emails sent by the portal, and messages to many investors at once</p>
-        </div>
+    <div id="email-outbox-stage" className="flex flex-col gap-6">
+      <PageTitle
+        title="Messages"
+        subtitle={
+          composing
+            ? 'Email the investors you choose. Each one also gets a notification in the portal.'
+            : role === UserRole.INVESTOR
+              ? 'Emails the portal has sent you.'
+              : 'Every email the portal sends, and whether it arrived.'
+        }
+        actions={
+          canSend && (composing ? (
+            <button onClick={() => { resetCompose(); setActiveTab('logs'); }} className={secondaryBtn}>
+              <ArrowLeft className="size-5 text-fg-quaternary" aria-hidden="true" /> Sent emails
+            </button>
+          ) : (
+            <button onClick={() => { setBroadcastSuccess(null); setActiveTab('broadcast'); }} className={primaryBtn}>
+              <Edit05 className="size-5" aria-hidden="true" /> New message
+            </button>
+          ))
+        }
+      />
 
-        <div className="flex items-center gap-2 border border-border bg-muted/40 p-1 rounded-lg">
-          <button
-            onClick={() => setActiveTab('logs')}
-            className={`px-4 py-2 text-xs font-bold rounded-lg cursor-pointer transition duration-150 flex items-center gap-1.5 ${
-              activeTab === 'logs'
-                ? 'bg-card text-brand-secondary shadow-sm border border-gray-200/50'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
+      {composing ? (
+        <form onSubmit={handleSendBroadcast} className="grid grid-cols-1 items-start gap-6 xl:grid-cols-5">
+          {/* Recipients */}
+          <Card
+            title="Recipients"
+            subtitle={`${selectedInvestorIds.length} of ${investors.length} selected`}
+            className="xl:col-span-2"
+            bodyClassName="p-0 md:p-0"
           >
-            <Mail className="h-3.5 w-3.5" />
-            <span>Sent emails</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('broadcast')}
-            className={`px-4 py-2 text-xs font-bold rounded-lg cursor-pointer transition duration-150 flex items-center gap-1.5 ${
-              activeTab === 'broadcast'
-                ? 'bg-card text-brand-secondary shadow-sm border border-gray-200/50'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Send className="h-3.5 w-3.5" />
-            <span>Send a message</span>
-          </button>
-        </div>
-      </div>
-
-      {activeTab === 'broadcast' ? (
-        <div className="bg-card rounded-xl border border-border shadow-sm p-6 space-y-6 animate-fade-in">
-          <div className="border-b border-border pb-4">
-            <h3 className="font-sans font-bold text-lg text-foreground tracking-tight flex items-center gap-2">
-              <Users className="h-5 w-5 text-[#2D6A4F]" />
-              <span>Compose Investor Broadcast Notification</span>
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">Sends an email (with any attachment) and an in-portal notification to each selected investor</p>
-          </div>
-
-          {broadcastSuccess && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-lg p-4 flex items-center gap-2.5 animate-fade-in">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-              <div className="font-sans">
-                <p className="font-bold">{broadcastSuccess}</p>
-                <p className="text-[10px] text-emerald-600 mt-0.5">Opening the sent emails log…</p>
-              </div>
-            </div>
-          )}
-
-          {broadcastError && (
-            <div className="bg-red-50 border border-red-200 text-red-800 text-xs rounded-lg p-4 flex items-center gap-2.5 animate-fade-in">
-              <AlertTriangle className="h-5 w-5 text-red-600 shrink-0" />
-              <div className="font-sans">
-                <p className="font-bold">Broadcast Failed</p>
-                <p className="text-[10px] text-red-600 mt-0.5">{broadcastError}</p>
-              </div>
-            </div>
-          )}
-
-          <form onSubmit={handleSendBroadcast} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            
-            {/* Left Column - Recipient Selector (5 cols) */}
-            <div className="lg:col-span-5 flex flex-col space-y-4">
-              <div className="flex justify-between items-center">
-                <label className="text-xs font-extrabold text-brand-secondary uppercase tracking-wider">
-                  Select Recipient Investors
-                </label>
-                <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200/50 px-2 py-0.5 rounded-full">
-                  {selectedInvestorIds.length} Selected
-                </span>
-              </div>
-
-              {/* Search Bar */}
+            <div className="flex flex-col gap-3 border-b border-secondary px-4 py-3 md:px-6">
               <div className="relative">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <SearchLg className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-quaternary" aria-hidden="true" />
                 <input
-                  type="text"
-                  placeholder="Search by name or email..."
+                  type="search"
+                  aria-label="Search investors"
+                  placeholder="Search name or email"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-border rounded-lg text-xs font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring bg-muted/40"
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className={`${controlCls} pl-10`}
                 />
               </div>
-
-              {/* Selection Controls */}
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleSelectAllFiltered}
-                  className="flex-1 py-1.5 px-3 bg-muted/50 hover:bg-muted border border-border text-foreground/80 rounded-lg text-[10px] font-bold cursor-pointer transition duration-150"
-                >
-                  Select All Visible
+              <div className="flex items-center gap-4 text-sm">
+                <button type="button" onClick={handleSelectAllFiltered} className="cursor-pointer font-semibold text-brand-secondary hover:underline">
+                  Select {searchQuery ? 'shown' : 'all'} ({filteredInvestors.length})
                 </button>
-                <button
-                  type="button"
-                  onClick={handleDeselectAllFiltered}
-                  className="flex-1 py-1.5 px-3 bg-muted/50 hover:bg-muted border border-border text-foreground/80 rounded-lg text-[10px] font-bold cursor-pointer transition duration-150"
-                >
-                  Clear Visible Selection
-                </button>
-              </div>
-
-              {/* Checklist Container */}
-              <div className="border border-border rounded-lg overflow-hidden flex flex-col h-[280px] bg-muted/40">
-                {filteredInvestors.length === 0 ? (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
-                    <Users className="h-8 w-8 mb-2 text-gray-300" />
-                    <p className="text-xs font-medium">No matching investors found</p>
-                  </div>
-                ) : (
-                  <div className="flex-1 overflow-y-auto divide-y divide-border">
-                    {filteredInvestors.map((investor) => {
-                      const isChecked = selectedInvestorIds.includes(investor.id);
-                      return (
-                        <div
-                          key={investor.id}
-                          onClick={() => handleToggleInvestor(investor.id)}
-                          className={`flex items-center gap-3 p-3 text-left cursor-pointer transition duration-150 hover:bg-muted/60 ${
-                            isChecked ? 'bg-amber-50/10' : ''
-                          }`}
-                        >
-                          <div className="shrink-0 text-muted-foreground">
-                            {isChecked ? (
-                              <CheckSquare className="h-4 w-4 text-[#2D6A4F]" />
-                            ) : (
-                              <Square className="h-4 w-4" />
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-foreground truncate">{investor.name}</p>
-                            <p className="text-[10px] text-muted-foreground truncate">{investor.email}</p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                {selectedInvestorIds.length > 0 && (
+                  <button type="button" onClick={handleDeselectAllFiltered} className="cursor-pointer font-semibold text-tertiary hover:text-secondary">
+                    Clear
+                  </button>
                 )}
               </div>
             </div>
+            {filteredInvestors.length === 0 ? (
+              <p className="px-6 py-10 text-center text-sm text-tertiary">
+                {investors.length === 0 ? 'No investors to message yet.' : 'No investors match that search.'}
+              </p>
+            ) : (
+              <ul className="max-h-[480px] divide-y divide-secondary overflow-y-auto">
+                {filteredInvestors.map(inv => {
+                  const checked = selectedInvestorIds.includes(inv.id);
+                  return (
+                    <li key={inv.id}>
+                      <label className={`flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-primary_hover md:px-6 ${checked ? 'bg-secondary' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleToggleInvestor(inv.id)}
+                          className="size-4 shrink-0 cursor-pointer rounded accent-[var(--color-brand-600)]"
+                        />
+                        <Avatar size="sm" initials={initialsOf(inv.name)} src={inv.profilePhoto || null} alt="" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium text-primary">{inv.name}</span>
+                          <span className="block truncate text-sm text-tertiary">{inv.email}</span>
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
 
-            {/* Right Column - Form Composer (7 cols) */}
-            <div className="lg:col-span-7 space-y-5">
-              
-              {/* Subject */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-extrabold text-brand-secondary uppercase tracking-wider">
-                  Broadcast Subject
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Q2 Crop Yield Report & Payout Announcement"
-                  value={broadcastForm.subject}
-                  onChange={(e) => setBroadcastForm({ ...broadcastForm, subject: e.target.value })}
-                  className="w-full px-4 py-2.5 border border-border rounded-lg text-xs font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring"
-                  required
-                />
+          {/* Message */}
+          <Card title="Message" className="xl:col-span-3" bodyClassName="flex flex-col gap-5">
+            {broadcastSuccess && (
+              <div role="status" className="flex items-start gap-3 rounded-lg bg-secondary p-3 text-sm text-secondary">
+                <CheckCircle className="mt-0.5 size-5 shrink-0 text-fg-success-primary" aria-hidden="true" />
+                <span>{broadcastSuccess}</span>
               </div>
-
-              {/* Message Body */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-extrabold text-brand-secondary uppercase tracking-wider">
-                  Message Body (HTML Supported)
-                </label>
-                <textarea
-                  placeholder="Type your official announcement here. Safe linebreaks will be automatically rendered..."
-                  rows={6}
-                  value={broadcastForm.body}
-                  onChange={(e) => setBroadcastForm({ ...broadcastForm, body: e.target.value })}
-                  className="w-full px-4 py-3 border border-border rounded-lg text-xs font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring leading-relaxed resize-none"
-                  required
-                />
+            )}
+            {broadcastError && (
+              <div role="alert" className="flex items-start gap-3 rounded-lg bg-secondary p-3 text-sm text-secondary">
+                <AlertCircle className="mt-0.5 size-5 shrink-0 text-fg-error-primary" aria-hidden="true" />
+                <span>{broadcastError}</span>
               </div>
+            )}
 
-              <label className="flex items-start gap-2 text-xs text-foreground/80 dark:text-stone-300 cursor-pointer">
-                <input type="checkbox" className="mt-0.5" checked={isMarketingBroadcast} onChange={(e) => setIsMarketingBroadcast(e.target.checked)} />
-                <span>Promotional / marketing message (only sent to people who opted in to marketing)</span>
-              </label>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="broadcast-subject" className="text-sm font-medium text-secondary">Subject</label>
+              <input
+                id="broadcast-subject"
+                type="text"
+                value={broadcastForm.subject}
+                onChange={e => setBroadcastForm({ ...broadcastForm, subject: e.target.value })}
+                placeholder="e.g. Harvest at Ilora begins next week"
+                className={controlCls}
+              />
+            </div>
 
-              {/* Attachment Drag & Drop */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-extrabold text-brand-secondary uppercase tracking-wider">
-                  File Attachment (Optional Image or Video)
-                </label>
-                
-                {broadcastAttachmentPreview ? (
-                  <div className="relative border border-border rounded-xl p-3 bg-muted/50 flex items-center gap-3">
-                    {broadcastAttachment?.type.startsWith('video/') ? (
-                      <div className="h-12 w-12 bg-card rounded-lg flex items-center justify-center text-[#2D6A4F] shrink-0 border">
-                        <FileVideo className="h-5 w-5" />
-                      </div>
-                    ) : (
-                      <img
-                        src={broadcastAttachmentPreview}
-                        alt="Attachment preview"
-                        className="h-12 w-12 object-cover rounded-lg border shrink-0 bg-card"
-                      />
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-foreground truncate">{broadcastAttachment?.name}</p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {(broadcastAttachment ? (broadcastAttachment.size / (1024 * 1024)).toFixed(2) : '0')} MB
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleRemoveAttachment}
-                      className="p-1.5 hover:bg-gray-200 rounded-lg text-red-500 cursor-pointer transition duration-150"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <div
-                    onDragOver={handleDragOver}
-                    onDragLeave={handleDragLeave}
-                    onDrop={handleDrop}
-                    onClick={() => document.getElementById('broadcast-attachment-input')?.click()}
-                    className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors ${
-                      isDragging
-                        ? 'border-[#2D6A4F] bg-[#2D6A4F]/5'
-                        : 'border-gray-250 hover:border-[#2D6A4F] bg-muted/50 hover:bg-white'
-                    }`}
-                  >
-                    <input
-                      type="file"
-                      id="broadcast-attachment-input"
-                      accept="image/*,video/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        if (e.target.files && e.target.files[0]) {
-                          handleFileChange(e.target.files[0]);
-                        }
-                      }}
-                    />
-                    <Paperclip className="h-5 w-5 mx-auto text-muted-foreground mb-1.5" />
-                    <p className="text-xs font-bold text-foreground">
-                      Drag & drop an image or video, or browse
-                    </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">
-                      Supports PNG, JPG, WEBP, MP4, MOV up to 50MB
-                    </p>
-                  </div>
-                )}
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="broadcast-body" className="text-sm font-medium text-secondary">Message</label>
+              <textarea
+                id="broadcast-body"
+                rows={8}
+                value={broadcastForm.body}
+                onChange={e => setBroadcastForm({ ...broadcastForm, body: e.target.value })}
+                placeholder="Write as you would in a normal email. Each person is greeted by name."
+                className={`${controlCls} h-auto py-2.5 leading-relaxed`}
+              />
+            </div>
 
-              {/* Submit Buttons */}
-              <div className="pt-2 flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBroadcastForm({ subject: '', body: '' });
-                    setSelectedInvestorIds([]);
-                    setSearchQuery('');
-                    handleRemoveAttachment();
-                    setActiveTab('logs');
-                  }}
-                  className="px-4 py-2 border border-border text-muted-foreground rounded-lg text-xs font-bold cursor-pointer hover:bg-muted/60 transition duration-150"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={sendingBroadcast}
-                  className="px-5 py-2 bg-[#2D6A4F] hover:bg-[#1B4332] text-white rounded-lg text-xs font-bold cursor-pointer shadow-sm flex items-center gap-2 transition duration-150 disabled:opacity-50"
-                >
-                  {sendingBroadcast ? (
-                    <>
-                      <RefreshCw className="h-4 w-4 animate-spin" />
-                      <span>Sending Broadcast...</span>
-                    </>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-secondary">Photo or video <span className="font-normal text-tertiary">(optional)</span></span>
+              {broadcastAttachment ? (
+                <div className="flex items-center gap-3 rounded-lg p-3 ring-1 ring-secondary">
+                  {broadcastAttachment.type.startsWith('video/') || !broadcastAttachmentPreview ? (
+                    <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-secondary">
+                      <Paperclip className="size-5 text-fg-quaternary" aria-hidden="true" />
+                    </span>
                   ) : (
-                    <>
-                      <Send className="h-3.5 w-3.5" />
-                      <span>Dispatch Broadcast ({selectedInvestorIds.length})</span>
-                    </>
+                    <img src={broadcastAttachmentPreview} alt="" className="size-12 shrink-0 rounded-lg object-cover" />
                   )}
-                </button>
-              </div>
-
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-primary">{broadcastAttachment.name}</span>
+                    <span className="block text-sm text-tertiary">{(broadcastAttachment.size / (1024 * 1024)).toFixed(1)} MB</span>
+                  </span>
+                  <button type="button" onClick={handleRemoveAttachment} className="cursor-pointer rounded-md p-1.5 text-fg-quaternary hover:text-fg-quaternary_hover" aria-label="Remove attachment">
+                    <Trash01 className="size-5" />
+                  </button>
+                </div>
+              ) : (
+                <label
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  className={`flex cursor-pointer flex-col items-center gap-1 rounded-lg px-4 py-5 text-center ring-1 ring-inset transition ${isDragging ? 'bg-secondary ring-brand' : 'ring-secondary hover:bg-primary_hover'}`}
+                >
+                  <input
+                    type="file"
+                    accept="image/*,video/*"
+                    className="sr-only"
+                    onChange={e => { if (e.target.files && e.target.files[0]) handleFileChange(e.target.files[0]); }}
+                  />
+                  <UploadCloud02 className="size-5 text-fg-quaternary" aria-hidden="true" />
+                  <span className="text-sm"><span className="font-semibold text-brand-secondary">Choose a file</span> <span className="text-tertiary">or drag it here</span></span>
+                  <span className="text-xs text-tertiary">Image or video, up to 50 MB</span>
+                </label>
+              )}
             </div>
-          </form>
-        </div>
+
+            <label className="flex cursor-pointer items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={isMarketingBroadcast}
+                onChange={e => setIsMarketingBroadcast(e.target.checked)}
+                className="mt-0.5 size-4 shrink-0 cursor-pointer rounded accent-[var(--color-brand-600)]"
+              />
+              <span>
+                <span className="block font-medium text-secondary">This is a promotion</span>
+                <span className="block text-tertiary">Only people who agreed to marketing will get it.</span>
+              </span>
+            </label>
+
+            <div className="flex flex-wrap justify-end gap-2 border-t border-secondary pt-5">
+              <button type="button" onClick={() => { resetCompose(); setActiveTab('logs'); }} className={secondaryBtn}>Cancel</button>
+              <button type="submit" disabled={sendingBroadcast} className={`${primaryBtn} disabled:cursor-not-allowed disabled:opacity-60`}>
+                {sendingBroadcast ? <RefreshCw className="size-5 animate-spin" aria-hidden="true" /> : <Send01 className="size-5" aria-hidden="true" />}
+                {sendingBroadcast
+                  ? 'Sending…'
+                  : selectedInvestorIds.length
+                    ? `Send to ${selectedInvestorIds.length} ${selectedInvestorIds.length === 1 ? 'investor' : 'investors'}`
+                    : 'Send'}
+              </button>
+            </div>
+          </Card>
+        </form>
       ) : (
         <>
-          <div className="p-4 bg-amber-50 dark:bg-amber-950/30 rounded-lg border border-amber-200/40 dark:border-amber-900/50 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200 flex gap-2">
-            <Sparkles className="h-4.5 w-4.5 shrink-0 text-[#D4A017]" />
-            <span>
-              <b>How this works:</b> the portal emails investors automatically when accounts are created, updates or documents are posted and payouts are recorded. Every email is listed here. Emails are only actually sent when an email service is set up under Settings → Email.
-            </span>
-          </div>
+          {broadcastSuccess && (
+            <div role="status" className="flex items-start gap-3 rounded-xl bg-primary p-4 text-sm text-secondary shadow-xs ring-1 ring-secondary">
+              <CheckCircle className="mt-0.5 size-5 shrink-0 text-fg-success-primary" aria-hidden="true" />
+              <span>{broadcastSuccess}</span>
+            </div>
+          )}
+
+          {role !== UserRole.INVESTOR && emails.length > 0 && (
+            <section aria-label="Email summary" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+              <MetricCard label="Sent in the last 30 days" value={String(last30.length)} footnote={`${emails.length} in total`} />
+              <MetricCard
+                label="Delivered"
+                value={deliveredCount + failedCount ? percent(deliveredCount / (deliveredCount + failedCount), 0) : '—'}
+                footnote={deliveredCount + failedCount ? `${deliveredCount} of ${deliveredCount + failedCount} sent by the email service` : 'No email service set up yet'}
+              />
+              <MetricCard
+                label="Failed"
+                value={String(failedCount)}
+                tone={failedCount ? 'error' : undefined}
+                footnote={failedCount ? 'Open one to see why' : 'Nothing has failed'}
+              />
+              <MetricCard label="Opened in the portal" value={emails.length ? percent(readCount / emails.length, 0) : '—'} footnote={`${unreadCount} not opened yet`} />
+            </section>
+          )}
 
           {emails.length === 0 ? (
-            <div className="bg-card p-12 text-center rounded-xl border border-dashed border-border animate-fade-in">
-              <Inbox className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-              <h3 className="font-sans font-bold text-foreground text-sm">No recorded emails</h3>
-              <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto font-sans leading-relaxed">Modify database records via the admin or managers hubs to witness dynamic email streams.</p>
+            <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-xs ring-1 ring-secondary">
+              <p className="text-sm font-medium text-primary">No emails yet</p>
+              <p className="mx-auto mt-1 max-w-md text-sm text-tertiary">
+                {role === UserRole.INVESTOR
+                  ? 'Emails about your farms, updates and payouts will appear here.'
+                  : 'The portal emails investors when accounts are created, updates and documents are posted and payouts are recorded. Each email will be listed here.'}
+              </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 h-auto lg:h-[600px] bg-card rounded-xl border border-border shadow-sm overflow-hidden animate-fade-in">
-              
-              {/* List panel - Left 5 cols */}
-              <div className="col-span-1 lg:col-span-5 border-b lg:border-b-0 lg:border-r border-border flex flex-col h-[280px] lg:h-full bg-muted/40">
-                <div className="p-4 border-b border-border bg-card">
-                  <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Sent emails ({emails.length})</h3>
-                </div>
-                
-                <div className="flex-1 overflow-y-auto divide-y divide-border">
-                  {emails.map((email) => (
-                    <div
-                      key={email.id}
-                      onClick={() => setSelectedEmail(email)}
-                      className={`p-4 cursor-pointer text-left transition duration-150 ${
-                        selectedEmail?.id === email.id 
-                          ? 'bg-amber-50/30 border-l-4 border-[#1B4332]' 
-                          : 'hover:bg-gray-100/30'
-                      }`}
-                    >
-                      <div className="flex justify-between items-center gap-2 mb-1.5">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-[9px] font-bold bg-muted text-foreground/80 border px-2 py-0.5 rounded-full uppercase truncate">
-                            {email.category || 'Notification'}
-                          </span>
-                          {email.deliveryStatus === 'delivered' && (
-                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase tracking-wide flex items-center gap-0.5">
-                              <span className="h-1 w-1 rounded-full bg-emerald-500 animate-pulse"></span>
-                              real
-                            </span>
-                          )}
-                          {email.deliveryStatus === 'failed' && (
-                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 uppercase tracking-wide flex items-center gap-0.5">
-                              <span className="h-1 w-1 rounded-full bg-red-500 animate-pulse"></span>
-                              failed
-                            </span>
-                          )}
-                          {(email.deliveryStatus === 'simulated' || !email.deliveryStatus) && (
-                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-muted/50 text-muted-foreground border border-border uppercase tracking-wide">
-                              sim
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[9px] text-muted-foreground shrink-0">
-                          {new Date(email.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-
-                      <h4 className="text-xs font-bold text-foreground truncate mb-1">{email.subject}</h4>
-                      <p className="text-[10.5px] text-muted-foreground font-medium truncate font-sans">To: {email.to}</p>
-                      <div className="flex items-center gap-1 mt-1 text-[10px]">
-                        {email.isRead ? (
-                          <span className="inline-flex items-center gap-0.5 text-emerald-600 font-semibold font-sans">
-                            <CheckCircle2 className="h-3 w-3 shrink-0" />
-                            <span>Read {email.readAt ? `(${new Date(email.readAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})})` : ''}</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-0.5 text-muted-foreground font-sans">
-                            <Mail className="h-3 w-3 shrink-0" />
-                            <span>Unread</span>
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Render Panel - Right 7 cols */}
-              <div className="col-span-1 lg:col-span-7 flex flex-col h-[320px] lg:h-full">
-                {selectedEmail ? (
-                  <div className="flex flex-col h-full bg-card divide-y divide-border">
-                    {/* Email headers */}
-                    <div className="p-6 space-y-3.5 bg-muted/40">
-                      <div className="flex justify-between items-center gap-4">
-                        <div className="flex items-center gap-2">
-                          <Send className="h-4.5 w-4.5 text-emerald-600" />
-                          <span className="text-xs text-muted-foreground">Email details</span>
-                        </div>
-                        
-                        {/* Delivery Status Badge */}
-                        {selectedEmail.deliveryStatus === 'delivered' ? (
-                          <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
-                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                            Delivered
-                          </span>
-                        ) : selectedEmail.deliveryStatus === 'failed' ? (
-                          <span className="text-[10px] font-bold bg-red-50 text-red-700 border border-red-200 px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
-                            <XCircle className="h-3 w-3 text-red-600" />
-                            Delivery Failed
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-bold bg-muted/50 text-muted-foreground border border-border px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
-                            <HelpCircle className="h-3 w-3 text-muted-foreground" />
-                            Logged only
-                          </span>
-                        )}
-                      </div>
-                      
-                      <div>
-                        <h2 className="text-sm font-bold text-foreground">{selectedEmail.subject}</h2>
-                        <div className="mt-2 text-xs text-foreground/80 space-y-1">
-                          <div><b>Recipient:</b> {selectedEmail.to}</div>
-                          <div><b>Timestamp:</b> {new Date(selectedEmail.sentAt).toLocaleString()}</div>
-                          <div>
-                            <b>Read Status:</b>{' '}
-                            {selectedEmail.isRead ? (
-                              <span className="text-emerald-600 font-bold font-sans inline-flex items-center gap-1">
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                Read at {new Date(selectedEmail.readAt!).toLocaleString()}
-                              </span>
-                            ) : (
-                              <span className="text-muted-foreground font-sans inline-flex items-center gap-1">
-                                <Mail className="h-3.5 w-3.5 text-gray-300" />
-                                Unread (Awaiting investor review)
-                              </span>
-                            )}
-                          </div>
-                          {selectedEmail.attachmentUrl && (
-                            <div className="flex items-center gap-1.5 text-[#2D6A4F] font-sans font-bold text-xs pt-1.5 border-t border-border dark:border-stone-800 mt-1.5">
-                              <Paperclip className="h-3.5 w-3.5" />
-                              <span>Attachment:</span>
-                              <a 
-                                href={selectedEmail.attachmentUrl} 
-                                target="_blank" 
-                                rel="noopener noreferrer" 
-                                className="underline hover:text-brand-secondary cursor-pointer break-all"
-                              >
-                                {selectedEmail.attachmentName || 'View Attachment'}
-                              </a>
-                              <span className="text-[10px] text-muted-foreground font-normal">
-                                ({selectedEmail.attachmentType || 'file'})
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Failure detailed banner */}
-                      {selectedEmail.deliveryStatus === 'failed' && (
-                        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-left space-y-2">
-                          <div className="flex items-start gap-2.5">
-                            <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
-                            <div className="space-y-1">
-                              <h4 className="text-xs font-extrabold text-red-800 uppercase tracking-wider font-sans">Why the email failed</h4>
-                              <p className="text-[10.5px] text-red-700 leading-normal break-all bg-card border border-red-100 p-2.5 rounded-lg">{selectedEmail.deliveryError}</p>
-                            </div>
-                          </div>
-                          
-                          <div className="text-[10.5px] text-foreground/80 leading-relaxed font-sans pt-1 border-t border-red-100 pl-6 space-y-1.5">
-                            <strong className="text-red-800">💡 Dynamic Integration Troubleshooting Guide:</strong>
-                            <ul className="list-disc pl-4 space-y-1 text-[10px]">
-                              <li>
-                                <strong>Cloud Sandboxing SMTP Port Block:</strong> Real-world cloud host providers (like Google Cloud Run) **block outgoing TCP traffic on ports 25, 465, and 587** by default to protect networks from spam. Standard custom SMTP will therefore time out or fail.
-                              </li>
-                              <li>
-                                <strong>Highly Recommended Solution:</strong> Change your configuration in <strong>Settings → Service Settings</strong> to use <strong>Brevo SMTP Third-Party API</strong>. Brevo communicates securely over standard HTTPS (port 443), which is fully allowed and supported in this environment!
-                              </li>
-                              <li>
-                                <strong>Brevo Sender Email verification:</strong> If using Brevo, make sure your <strong>Brevo Sender Email</strong> corresponds to a verified sender or verified domain in your active Brevo dashboard settings.
-                              </li>
-                            </ul>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Success banner */}
-                      {selectedEmail.deliveryStatus === 'delivered' && (
-                        <div className="bg-emerald-50 border border-emerald-100 rounded-lg p-3 text-left">
-                          <div className="flex items-center gap-2 text-[10.5px] text-emerald-800 font-medium font-sans">
-                            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                            <span>Email sent successfully.</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Simulated email client container */}
-                    <div className="flex-1 p-8 overflow-y-auto bg-stone-100/10">
-                      {/* Sandboxed frame: email HTML can never run scripts or touch the portal page,
-                          and always renders on white like a real email client */}
-                      <iframe
-                        title={`Email: ${selectedEmail.subject}`}
-                        sandbox=""
-                        className="w-full max-w-xl mx-auto block h-[520px] rounded-lg border border-border bg-white"
-                        srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2d26;background:#fff;margin:16px}img{max-width:100%}</style></head><body>${
-                          selectedEmail.htmlBody ||
-                          String(selectedEmail.body || '').replace(/[&<>]/g, (c: string) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string)).replace(/\n/g, '<br>')
-                        }</body></html>`}
-                      />
-                    </div>
+            <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-5">
+              {/* List */}
+              <Card title={staff ? 'Sent emails' : 'Your emails'} subtitle={`${visibleEmails.length} of ${emails.length} shown`} className="xl:col-span-2" bodyClassName="p-0 md:p-0">
+                <div className="flex flex-col gap-3 border-b border-secondary px-4 py-3 md:px-6">
+                  <div>
+                  <Segmented<'all' | 'failed' | 'unread'>
+                    label="Filter emails"
+                    value={emailFilter}
+                    onChange={v => { setEmailFilter(v); setEmailPage(1); }}
+                    options={[
+                      { value: 'all' as const, label: <>All<span className="text-xs font-medium tabular-nums text-tertiary">{emails.length}</span></> },
+                      { value: 'failed' as const, label: <>Failed<span className="text-xs font-medium tabular-nums text-tertiary">{failedCount}</span></> },
+                      { value: 'unread' as const, label: <>Not opened<span className="text-xs font-medium tabular-nums text-tertiary">{unreadCount}</span></> }
+                    ].filter(o => staff || o.value !== 'failed')}
+                  />
                   </div>
+                  <div className="relative">
+                    <SearchLg className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-quaternary" aria-hidden="true" />
+                    <input
+                      type="search"
+                      aria-label="Search emails"
+                      placeholder={staff ? 'Search recipient or subject' : 'Search subject'}
+                      value={emailQuery}
+                      onChange={e => { setEmailQuery(e.target.value); setEmailPage(1); }}
+                      className={`${controlCls} pl-10`}
+                    />
+                  </div>
+                </div>
+                {pagedEmails.length === 0 ? (
+                  <p className="px-6 py-10 text-center text-sm text-tertiary">No emails match.</p>
                 ) : (
-                  <div className="flex items-center justify-center h-full text-muted-foreground text-xs">
-                    Select an email from the simulated outbox stack to review formatting.
+                  <ul className="divide-y divide-secondary">
+                    {pagedEmails.map(email => {
+                      const active = current?.id === email.id;
+                      const st = statusOf(email);
+                      return (
+                        <li key={email.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedEmail(email);
+                              // On small screens the reading pane sits below the list
+                              if (window.innerWidth < 1280) setTimeout(() => document.getElementById('email-reader')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+                            }}
+                            aria-current={active ? 'true' : undefined}
+                            className={`flex w-full cursor-pointer flex-col gap-1 px-4 py-3 text-left md:px-6 ${active ? 'bg-secondary' : 'hover:bg-primary_hover'}`}
+                          >
+                            <span className="flex items-center justify-between gap-3">
+                              <span className={`min-w-0 truncate text-sm text-primary ${staff || !email.isRead ? 'font-medium' : ''}`}>{staff ? email.to : email.subject}</span>
+                              <span className="shrink-0 text-xs text-tertiary">{when(email.sentAt)}</span>
+                            </span>
+                            <span className="truncate text-sm text-secondary">{staff ? email.subject : sentence(email.category || 'Notification')}</span>
+                            {staff && <span className="flex items-center gap-2 text-xs text-tertiary">
+                              {st === 'failed' ? (
+                                <span className="inline-flex items-center gap-1 font-medium text-error-primary"><span className="size-1.5 rounded-full bg-error-solid" aria-hidden="true" />Failed</span>
+                              ) : st === 'delivered' ? (
+                                <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-success-solid" aria-hidden="true" />Delivered</span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-quaternary" aria-hidden="true" />Logged only</span>
+                              )}
+                              {email.isRead && <span>· Opened</span>}
+                              {email.attachmentUrl && <Paperclip className="size-3.5" aria-label="Has an attachment" />}
+                            </span>}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {pages > 1 && (
+                  <div className="border-t border-secondary px-4 py-3 md:px-6">
+                    <CardPagination page={page} total={pages} onPageChange={setEmailPage} label="Email pages" />
                   </div>
                 )}
-              </div>
+              </Card>
 
+              {/* Reading pane */}
+              <div id="email-reader" className="scroll-mt-6 xl:col-span-3">
+                {current && (
+                  <Card
+                    title={current.subject}
+                    subtitle={<>{staff ? `To ${current.to} · ` : ''}{new Date(current.sentAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</>}
+                    action={staff && (
+                      statusOf(current) === 'failed'
+                        ? <BadgeWithDot type="modern" color="error" size="sm">Failed</BadgeWithDot>
+                        : statusOf(current) === 'delivered'
+                          ? <BadgeWithDot type="modern" color="success" size="sm">Delivered</BadgeWithDot>
+                          : <BadgeWithDot type="modern" color="gray" size="sm">Logged only</BadgeWithDot>
+                    )}
+                    bodyClassName="flex flex-col gap-4"
+                  >
+                    <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                      {current.category && (
+                        <div><dt className="text-tertiary">Type</dt><dd className="text-secondary">{sentence(current.category)}</dd></div>
+                      )}
+                      <div>
+                        <dt className="text-tertiary">Opened in the portal</dt>
+                        <dd className="text-secondary">{current.isRead && current.readAt ? new Date(current.readAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Not yet'}</dd>
+                      </div>
+                      {current.attachmentUrl && (
+                        <div className="sm:col-span-2">
+                          <dt className="text-tertiary">Attachment</dt>
+                          <dd>
+                            <a href={current.attachmentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-brand-secondary hover:underline break-all">
+                              <Paperclip className="size-4 shrink-0" aria-hidden="true" />{current.attachmentName || 'Open attachment'}
+                            </a>
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+
+                    {staff && statusOf(current) === 'failed' && (
+                      <div className="rounded-lg bg-secondary p-4 text-sm">
+                        <p className="font-semibold text-error-primary">Why it failed</p>
+                        <p className="mt-1 break-words text-secondary">{current.deliveryError || 'The email service did not say why.'}</p>
+                        {role === UserRole.ADMIN && (
+                          <p className="mt-3 text-tertiary">
+                            Check the email settings under Settings: the Brevo API key must be valid and the sender address must be verified in Brevo.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    {statusOf(current) === 'logged' && role === UserRole.ADMIN && (
+                      <p className="rounded-lg bg-secondary p-3 text-sm text-tertiary">
+                        No email service was set up when this was sent, so it was recorded here but not emailed.
+                      </p>
+                    )}
+
+                    {/* Sandboxed frame: email HTML can never run scripts or touch the portal page,
+                        and always renders on white like a real email client */}
+                    <iframe
+                      title={`Email: ${current.subject}`}
+                      sandbox=""
+                      className="block h-[560px] w-full rounded-lg bg-white ring-1 ring-secondary"
+                      srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2d26;background:#fff;margin:16px}img{max-width:100%}</style></head><body>${
+                        current.htmlBody ||
+                        String(current.body || '').replace(/[&<>]/g, (c: string) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string)).replace(/\n/g, '<br>')
+                      }</body></html>`}
+                    />
+                  </Card>
+                )}
+              </div>
             </div>
           )}
         </>
       )}
-
     </div>
   );
 }
