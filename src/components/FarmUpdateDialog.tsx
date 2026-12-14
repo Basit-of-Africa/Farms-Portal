@@ -118,7 +118,7 @@ export default function FarmUpdateDialog({ token, onPosted }: FarmUpdateDialogPr
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-xl overflow-y-auto rounded-xl">
+      <DialogContent className="max-w-xl overflow-y-auto rounded-lg">
         <DialogHeader>
           <DialogTitle>Post a farm update</DialogTitle>
           <DialogDescription>The estate’s owners see it on their dashboard and get an email.</DialogDescription>
@@ -167,11 +167,11 @@ export default function FarmUpdateDialog({ token, onPosted }: FarmUpdateDialogPr
           <fieldset className="flex flex-col gap-1">
             <legend className="text-sm font-medium text-foreground mb-1.5">Send to</legend>
             <label className="flex items-center gap-2.5 text-sm text-foreground min-h-[32px] cursor-pointer">
-              <input type="radio" name="update-audience" checked={!onlySome} onChange={() => setOnlySome(false)} className="h-4 w-4 accent-[var(--primary)]" />
+              <input type="radio" name="update-audience" checked={!onlySome} onChange={() => setOnlySome(false)} className="h-4 w-4 accent-[var(--color-brand-600)]" />
               Everyone who owns a farm in this estate
             </label>
             <label className="flex items-center gap-2.5 text-sm text-foreground min-h-[32px] cursor-pointer">
-              <input type="radio" name="update-audience" checked={onlySome} onChange={() => setOnlySome(true)} className="h-4 w-4 accent-[var(--primary)]" />
+              <input type="radio" name="update-audience" checked={onlySome} onChange={() => setOnlySome(true)} className="h-4 w-4 accent-[var(--color-brand-600)]" />
               Only some owners
             </label>
           </fieldset>
@@ -182,7 +182,7 @@ export default function FarmUpdateDialog({ token, onPosted }: FarmUpdateDialogPr
               ) : (
                 owners.map(o => (
                   <label key={o.id} className="flex items-center gap-2.5 px-3 min-h-[40px] text-sm text-foreground cursor-pointer hover:bg-muted/50">
-                    <input type="checkbox" checked={recipientIds.includes(o.id)} onChange={() => toggleRecipient(o.id)} className="h-4 w-4 accent-[var(--primary)]" />
+                    <input type="checkbox" checked={recipientIds.includes(o.id)} onChange={() => toggleRecipient(o.id)} className="h-4 w-4 accent-[var(--color-brand-600)]" />
                     {o.name}
                   </label>
                 ))

@@ -166,7 +166,7 @@ export default function PrivacyNoticePage() {
   const notice = usePrivacyNotice();
   return (
     <div className="min-h-screen bg-[#FBF9F4] dark:bg-stone-950 px-4 py-10">
-      <div className="max-w-3xl mx-auto bg-white dark:bg-stone-900 rounded-3xl border border-[#2D6A4F]/10 dark:border-stone-800 shadow-sm p-6 md:p-10">
+      <div className="max-w-3xl mx-auto bg-white dark:bg-stone-900 rounded-2xl border border-[#2D6A4F]/10 dark:border-stone-800 shadow-sm p-6 md:p-10">
         <a href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2D6A4F] dark:text-emerald-400 mb-6 hover:underline">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to portal
         </a>

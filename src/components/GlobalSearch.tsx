@@ -118,7 +118,7 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
           }}
           onFocus={() => setIsOpen(true)}
           placeholder="Search farms, land plots, records, or docs..."
-          className="w-full bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-800 text-xs text-primary dark:text-stone-200 placeholder:text-muted-foreground dark:placeholder-stone-500 rounded-xl pl-9.5 pr-8.5 py-2.5 focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring transition-all"
+          className="w-full bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-800 text-xs text-brand-secondary dark:text-stone-200 placeholder:text-muted-foreground dark:placeholder-stone-500 rounded-lg pl-9.5 pr-8.5 py-2.5 focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring transition-all"
         />
         {loading ? (
           <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#2D6A4F] animate-spin" />
@@ -137,14 +137,14 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
 
       {/* Search Overlay Dropdown */}
       {isOpen && query.trim() && (
-        <div className="absolute top-full left-0 right-0 mt-2 bg-card dark:bg-stone-900 border border-border dark:border-stone-800 rounded-2xl shadow-2xl z-50 overflow-hidden max-h-[480px] flex flex-col">
+        <div className="absolute top-full left-0 right-0 mt-2 bg-card dark:bg-stone-900 border border-border dark:border-stone-800 rounded-xl shadow-2xl z-50 overflow-hidden max-h-[480px] flex flex-col">
           {loading && !results ? (
-            <div className="p-8 text-center text-xs text-muted-foreground dark:text-stone-500 font-mono flex items-center justify-center gap-2">
+            <div className="p-8 text-center text-xs text-muted-foreground dark:text-stone-500 flex items-center justify-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin text-[#2D6A4F]" />
               <span>Searching…</span>
             </div>
           ) : !hasResults ? (
-            <div className="p-8 text-center text-xs text-muted-foreground dark:text-stone-500 font-mono">
+            <div className="p-8 text-center text-xs text-muted-foreground dark:text-stone-500">
               No matching records found for "{query}"
             </div>
           ) : (
@@ -152,7 +152,7 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
               {/* Farms Category */}
               {results.farms && results.farms.length > 0 && (
                 <div className="p-3">
-                  <span className="text-[9px] font-mono font-bold text-[#2D6A4F]/60 dark:text-[#52B788]/60 uppercase tracking-widest block px-2 mb-1.5">
+                  <span className="text-[9px] font-bold text-[#2D6A4F]/60 dark:text-[#52B788]/60 uppercase tracking-widest block px-2 mb-1.5">
                     Farm Estates ({results.farms.length})
                   </span>
                   <div className="space-y-1">
@@ -160,7 +160,7 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
                       <button
                         key={farm.id}
                         onClick={() => handleResultClick('farm', farm)}
-                        className="w-full text-left p-2 hover:bg-muted/60 dark:hover:bg-stone-800/40 rounded-xl flex items-center justify-between gap-3 transition group cursor-pointer"
+                        className="w-full text-left p-2 hover:bg-muted/60 dark:hover:bg-stone-800/40 rounded-lg flex items-center justify-between gap-3 transition group cursor-pointer"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="p-2 bg-emerald-50 dark:bg-emerald-950/20 rounded-lg text-emerald-700 shrink-0">
@@ -181,7 +181,7 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
               {/* Land Plots Category */}
               {results.plots && results.plots.length > 0 && (
                 <div className="p-3">
-                  <span className="text-[9px] font-mono font-bold text-[#2D6A4F]/60 dark:text-[#52B788]/60 uppercase tracking-widest block px-2 mb-1.5">
+                  <span className="text-[9px] font-bold text-[#2D6A4F]/60 dark:text-[#52B788]/60 uppercase tracking-widest block px-2 mb-1.5">
                     Land Plots ({results.plots.length})
                   </span>
                   <div className="space-y-1">
@@ -189,10 +189,10 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
                       <button
                         key={plot.id}
                         onClick={() => handleResultClick('plot', plot)}
-                        className="w-full text-left p-2 hover:bg-muted/60 dark:hover:bg-stone-800/40 rounded-xl flex items-center justify-between gap-3 transition group cursor-pointer"
+                        className="w-full text-left p-2 hover:bg-muted/60 dark:hover:bg-stone-800/40 rounded-lg flex items-center justify-between gap-3 transition group cursor-pointer"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="p-2 bg-[#52B788]/10 rounded-lg text-primary dark:text-[#52B788] shrink-0">
+                          <div className="p-2 bg-[#52B788]/10 rounded-lg text-brand-secondary dark:text-[#52B788] shrink-0">
                             <Layers className="h-3.5 w-3.5" />
                           </div>
                           <div className="min-w-0">
@@ -214,7 +214,7 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
               {/* Investment Portfolio Holdings Category */}
               {results.investorPlots && results.investorPlots.length > 0 && (
                 <div className="p-3">
-                  <span className="text-[9px] font-mono font-bold text-[#2D6A4F]/60 dark:text-[#52B788]/60 uppercase tracking-widest block px-2 mb-1.5">
+                  <span className="text-[9px] font-bold text-[#2D6A4F]/60 dark:text-[#52B788]/60 uppercase tracking-widest block px-2 mb-1.5">
                     Investment Holdings ({results.investorPlots.length})
                   </span>
                   <div className="space-y-1">
@@ -222,7 +222,7 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
                       <button
                         key={ip.id}
                         onClick={() => handleResultClick('investorPlot', ip)}
-                        className="w-full text-left p-2 hover:bg-muted/60 dark:hover:bg-stone-800/40 rounded-xl flex items-center justify-between gap-3 transition group cursor-pointer"
+                        className="w-full text-left p-2 hover:bg-muted/60 dark:hover:bg-stone-800/40 rounded-lg flex items-center justify-between gap-3 transition group cursor-pointer"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="p-2 bg-amber-50 dark:bg-amber-950/20 rounded-lg text-amber-700 shrink-0">
@@ -247,7 +247,7 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
               {/* Record payout Records */}
               {results.financials && results.financials.length > 0 && (
                 <div className="p-3">
-                  <span className="text-[9px] font-mono font-bold text-[#2D6A4F]/60 dark:text-[#52B788]/60 uppercase tracking-widest block px-2 mb-1.5">
+                  <span className="text-[9px] font-bold text-[#2D6A4F]/60 dark:text-[#52B788]/60 uppercase tracking-widest block px-2 mb-1.5">
                     Financial Records ({results.financials.length})
                   </span>
                   <div className="space-y-1">
@@ -255,7 +255,7 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
                       <button
                         key={fin.id}
                         onClick={() => handleResultClick('financial', fin)}
-                        className="w-full text-left p-2 hover:bg-muted/60 dark:hover:bg-stone-800/40 rounded-xl flex items-center justify-between gap-3 transition group cursor-pointer"
+                        className="w-full text-left p-2 hover:bg-muted/60 dark:hover:bg-stone-800/40 rounded-lg flex items-center justify-between gap-3 transition group cursor-pointer"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="p-2 bg-emerald-50 dark:bg-emerald-950/20 rounded-lg text-emerald-700 shrink-0">
@@ -280,7 +280,7 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
               {/* Documents Category */}
               {results.documents && results.documents.length > 0 && (
                 <div className="p-3">
-                  <span className="text-[9px] font-mono font-bold text-[#2D6A4F]/60 dark:text-[#52B788]/60 uppercase tracking-widest block px-2 mb-1.5">
+                  <span className="text-[9px] font-bold text-[#2D6A4F]/60 dark:text-[#52B788]/60 uppercase tracking-widest block px-2 mb-1.5">
                     Documents ({results.documents.length})
                   </span>
                   <div className="space-y-1">
@@ -288,7 +288,7 @@ export default function GlobalSearch({ token, user, onSelectFarm, setActiveTab }
                       <button
                         key={doc.id}
                         onClick={() => handleResultClick('document', doc)}
-                        className="w-full text-left p-2 hover:bg-muted/60 dark:hover:bg-stone-800/40 rounded-xl flex items-center justify-between gap-3 transition group cursor-pointer"
+                        className="w-full text-left p-2 hover:bg-muted/60 dark:hover:bg-stone-800/40 rounded-lg flex items-center justify-between gap-3 transition group cursor-pointer"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="p-2 bg-blue-50 dark:bg-blue-950/20 rounded-lg text-blue-700 shrink-0">

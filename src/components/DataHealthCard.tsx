@@ -59,7 +59,7 @@ export default function DataHealthCard({ token }: { token: string }) {
           <>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               {Object.entries(report.counts).map(([k, v]) => (
-                <div key={k} className="rounded-2xl bg-muted p-3">
+                <div key={k} className="rounded-xl bg-muted p-3">
                   <div className="text-xs text-muted-foreground capitalize">{k}</div>
                   <div className="font-bold text-lg">{v}</div>
                 </div>
@@ -69,7 +69,7 @@ export default function DataHealthCard({ token }: { token: string }) {
             {report.issues.length === 0 ? (
               <p className="flex items-center gap-2 text-sm text-success font-semibold"><CheckCircle2 className="h-4 w-4" /> No problems found.</p>
             ) : (
-              <ul className="flex flex-col divide-y divide-border rounded-2xl border border-border">
+              <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
                 {report.issues.map(issue => (
                   <li key={issue.id}>
                     <button
@@ -87,7 +87,7 @@ export default function DataHealthCard({ token }: { token: string }) {
                       <ChevronDown className={`h-4 w-4 mt-0.5 transition ${open === issue.id ? 'rotate-180' : ''}`} />
                     </button>
                     {open === issue.id && (
-                      <ul className="px-4 pb-4 pl-11 text-xs text-muted-foreground space-y-1 font-mono break-all">
+                      <ul className="px-4 pb-4 pl-11 text-xs text-muted-foreground space-y-1 break-all">
                         {issue.examples.map(e => <li key={e}>{e}</li>)}
                         {issue.count > issue.examples.length && <li>…and {issue.count - issue.examples.length} more</li>}
                       </ul>

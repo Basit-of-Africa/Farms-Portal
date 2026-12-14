@@ -8,7 +8,13 @@ import { Eye, EyeOff, ChevronDown } from 'lucide-react';
 import { User, Farm } from '../types';
 import CSVDataImporter from './CSVDataImporter';
 import { toast } from './ui/sonner';
-import { FigureRow, ListPanel, PageTitle, SectionHeading, shortDate, todayLabel } from './ui/summary';
+import { PageTitle, shortDate, todayLabel } from './ui/summary';
+import { AlertCircle, AlertTriangle, CheckCircle, Plus, Upload01 } from '@untitledui/icons';
+import { BadgeWithDot } from '@/components/base/badges/badges';
+import { FeaturedIcon } from '@/components/foundations/featured-icon/featured-icon';
+import { Card, EmptyNote, MetricCard, PayoutsChart, ShareRow, TotalChart, compactNaira, percent, type MonthPoint } from './dashboard/kit';
+
+const secondaryBtn = 'inline-flex h-9 items-center rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover hover:text-secondary_hover cursor-pointer';
 import { formatNaira, plotLabel } from '../lib/utils';
 import { OPEN_FARM_UPDATE_EVENT } from './FarmUpdateDialog';
 import { Field, FormActions, SavedNotice, controlClass, textareaClass } from './ui/fields';
@@ -533,13 +539,13 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
 
   if (error) {
     return (
-      <div role="alert" className="p-6 bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500 rounded-xl flex flex-col gap-3">
+      <div role="alert" className="p-6 bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500 rounded-lg flex flex-col gap-3">
         <div>
           <h3 className="text-sm font-bold text-red-800 dark:text-red-300">The dashboard could not load</h3>
           <p className="text-sm text-red-700 dark:text-red-300 mt-1">{error}</p>
         </div>
         <div>
-          <button onClick={fetchStatsAndLists} className="px-4 py-2 rounded-xl bg-[#1B4332] text-white text-sm font-semibold cursor-pointer hover:bg-[#2D6A4F]">Try again</button>
+          <button onClick={fetchStatsAndLists} className="px-4 py-2 rounded-lg bg-[#1B4332] text-white text-sm font-semibold cursor-pointer hover:bg-[#2D6A4F]">Try again</button>
         </div>
       </div>
     );
@@ -555,8 +561,9 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
             <>
               <button
                 onClick={() => openTool('wizard')}
-                className="h-11 px-4 rounded-lg border border-input bg-card text-sm font-semibold text-foreground hover:bg-muted/60 transition cursor-pointer"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer"
               >
+                <Upload01 className="size-5 text-fg-quaternary" aria-hidden="true" />
                 Import spreadsheet
               </button>
               <div className="relative" ref={newMenuRef}>
@@ -565,12 +572,13 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
                   onClick={() => setIsNewMenuOpen(o => !o)}
                   aria-haspopup="menu"
                   aria-expanded={isNewMenuOpen}
-                  className="h-11 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold flex items-center gap-2 hover:opacity-90 transition cursor-pointer"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-3.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer"
                 >
-                  New <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  <Plus className="size-5" aria-hidden="true" />
+                  New <ChevronDown className="size-4" aria-hidden="true" />
                 </button>
                 {isNewMenuOpen && (
-                  <div role="menu" aria-labelledby="admin-new-menu" className="absolute right-0 mt-2 w-60 rounded-lg border border-border bg-popover shadow-lg py-1 z-30">
+                  <div role="menu" aria-labelledby="admin-new-menu" className="absolute right-0 z-30 mt-2 w-60 rounded-lg bg-primary py-1 shadow-lg ring-1 ring-secondary_alt">
                     {NEW_MENU.map(item => (
                       <button
                         key={item.label}
@@ -583,7 +591,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
                             window.dispatchEvent(new Event(OPEN_FARM_UPDATE_EVENT));
                           }
                         }}
-                        className="w-full text-left px-4 min-h-[40px] text-sm text-popover-foreground hover:bg-muted cursor-pointer"
+                        className="w-full min-h-[40px] px-4 text-left text-sm font-medium text-secondary hover:bg-primary_hover cursor-pointer"
                       >
                         {item.label}
                       </button>
@@ -598,153 +606,252 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
 
       {(() => {
         const attention = stats?.attention;
+        const analytics = stats?.analytics;
         const due = attention?.dueThisMonth;
         const overdue = attention?.overdue;
         const noManager: { id: string; name: string }[] = attention?.farmsWithoutManager || [];
         const noDocs: { id: string; name: string }[] = attention?.farmsWithoutDocuments || [];
         const updates: any[] = stats?.recentUpdates || [];
+        const series: MonthPoint[] = analytics?.series || [];
+        const byEstate: any[] = analytics?.byEstate || [];
+        const trends = analytics?.trends;
+        const thisMonth = new Date().toISOString().slice(0, 7);
         const names = (list: { name: string }[]) => list.map(f => f.name).join(', ');
-        const items: { title: string; detail: string; action: string; onClick: () => void }[] = [];
+
+        const items: { title: string; detail: string; action: string; tone: 'error' | 'warning' | 'gray'; onClick: () => void }[] = [];
         if (overdue?.count) items.push({
           title: `${overdue.count} ${overdue.count === 1 ? 'payout is' : 'payouts are'} overdue`,
           detail: `${formatNaira(overdue.amount)} in total.`,
           action: 'Review payouts',
+          tone: 'error',
           onClick: () => onNavigate?.('financials')
         });
         if (due?.count) items.push({
-          title: `${due.count} ${due.count === 1 ? 'payout' : 'payouts'} due on ${shortDate(due.nextDate)}`,
-          detail: `${formatNaira(due.amount)} in total, still pending.`,
+          title: `${due.count} ${due.count === 1 ? 'payout' : 'payouts'} due ${shortDate(due.nextDate)}`,
+          detail: `${formatNaira(due.amount)} still to pay this month.`,
           action: 'Review payouts',
+          tone: 'warning',
           onClick: () => onNavigate?.('financials')
         });
         if (noDocs.length) items.push({
           title: noDocs.length === 1 ? `No documents for ${noDocs[0].name}` : `${noDocs.length} estates have no documents`,
           detail: noDocs.length === 1 ? 'Its owners have no contract or certificate to download.' : names(noDocs),
           action: 'Upload a document',
+          tone: 'gray',
           onClick: () => openTool('document')
         });
         if (noManager.length) items.push({
           title: noManager.length === 1 ? `${noManager[0].name} has no manager` : `${noManager.length} estates have no manager`,
           detail: noManager.length === 1 ? 'Nobody can post updates for its owners.' : names(noManager),
           action: 'Assign a manager',
+          tone: 'gray',
           onClick: () => openTool('assign')
         });
 
+        const capital = analytics?.capital ?? stats?.totalActiveInvestmentAmount ?? 0;
+        const returnsPaid = analytics?.returnsPaid ?? stats?.totalPaidPayouts ?? 0;
+        const last12 = series.filter(p => p.month <= thisMonth).slice(-12);
+        const paidLast12 = last12.reduce((s, p) => s + p.paid, 0);
+        const upcoming = series.filter(p => p.month >= thisMonth).reduce((s, p) => s + p.scheduled, 0);
+        const capitalAdded = trends?.capital?.current ?? 0;
+        const newInvestors = trends?.newInvestors?.current ?? 0;
+
         return (
           <div className="order-3 flex flex-col gap-6">
-            <FigureRow
-              id="admin-dashboard-stats-section"
-              label="Summary"
-              figures={[
-                {
-                  label: 'Invested by clients',
-                  value: formatNaira(stats?.totalActiveInvestmentAmount ?? stats?.totalInvestment ?? 0),
-                  note: `Across ${stats?.totalActiveInvestmentCount ?? stats?.totalPlotsCount ?? 0} farms`
-                },
-                due?.count
-                  ? { label: 'Due this month', value: formatNaira(due.amount), note: `${due.count} ${due.count === 1 ? 'payout' : 'payouts'} on ${shortDate(due.nextDate)}`, highlight: true }
-                  : { label: 'Due this month', value: formatNaira(0), note: 'No payouts due' },
-                {
-                  label: 'Investors',
-                  value: stats?.totalInvestors ?? 0,
-                  note: `${stats?.totalManagers ?? 0} farm ${stats?.totalManagers === 1 ? 'manager' : 'managers'}`
-                },
-                {
-                  label: 'Estates',
-                  value: stats?.totalFarms ?? 0,
-                  note: stats?.totalActiveFarms === stats?.totalFarms ? (stats?.totalFarms === 2 ? 'Both active' : 'All active') : `${stats?.totalActiveFarms ?? 0} active`
-                }
-              ]}
-            />
+            <div id="admin-dashboard-stats-section" aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+              <MetricCard
+                label="Capital invested"
+                value={compactNaira(capital)}
+                trend={trends?.capital}
+                trendLabel={capitalAdded ? `${compactNaira(capitalAdded)} added in 90 days` : undefined}
+                footnote={`${stats?.totalActiveInvestmentCount ?? 0} farms across ${stats?.totalActiveFarms ?? 0} estates`}
+              />
+              <MetricCard
+                label="Investors"
+                value={(stats?.totalInvestors ?? 0).toLocaleString('en-NG')}
+                trend={trends?.newInvestors}
+                trendLabel="vs previous 90 days"
+                footnote={newInvestors ? `${newInvestors} joined in the last 90 days` : 'No one new in the last 90 days'}
+              />
+              <MetricCard
+                label="Returns paid to date"
+                value={compactNaira(returnsPaid)}
+                trend={trends?.returnsPaid}
+                trendLabel="vs previous 90 days"
+                footnote={capital > 0 ? `${percent(returnsPaid / capital)} of capital invested` : undefined}
+              />
+              {overdue?.count ? (
+                <MetricCard
+                  label="Overdue payouts"
+                  value={compactNaira(overdue.amount)}
+                  tone="error"
+                  footnote={`${overdue.count} ${overdue.count === 1 ? 'payout' : 'payouts'} past the due date`}
+                />
+              ) : (
+                <MetricCard
+                  label="Due this month"
+                  value={compactNaira(due?.amount ?? 0)}
+                  tone={due?.count ? 'warning' : undefined}
+                  footnote={due?.count ? `${due.count} ${due.count === 1 ? 'payout' : 'payouts'}, next on ${shortDate(due.nextDate)}` : 'Nothing left to pay this month'}
+                />
+              )}
+            </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-5 gap-6 items-start">
-              <div className="xl:col-span-3 flex flex-col gap-6 min-w-0">
-                <section aria-labelledby="estates-heading" className="flex flex-col gap-3">
-                  <SectionHeading id="estates-heading" title="Estates" action={onNavigate ? { label: 'Estates and owners', onClick: () => onNavigate('ownership') } : undefined} />
-                  <div className="rounded-xl border border-border bg-card overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="bg-muted/60 text-xs text-muted-foreground">
-                          <th scope="col" className="text-left font-semibold px-4 py-3">Estate</th>
-                          <th scope="col" className="text-right font-semibold px-4 py-3">Owners</th>
-                          <th scope="col" className="text-right font-semibold px-4 py-3">Invested</th>
-                          <th scope="col" className="text-left font-semibold px-4 py-3">Status</th>
-                          <th scope="col" className="px-4 py-3"><span className="sr-only">Actions</span></th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
-                        {farms.length === 0 && (
-                          <tr><td colSpan={5} className="px-4 py-6 text-muted-foreground">No estates yet. Use New → Estate to add one.</td></tr>
-                        )}
-                        {farms.map(farm => (
-                          <tr key={farm.id} className="hover:bg-muted/40">
-                            <th scope="row" className="text-left font-normal px-4 py-3">
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+              <Card
+                className="xl:col-span-2"
+                title="Payouts"
+                subtitle={`${compactNaira(paidLast12)} paid in the last 12 months · ${compactNaira(upcoming)} still to pay`}
+                action={onNavigate && (
+                  <button onClick={() => onNavigate('financials')} className={secondaryBtn}>View payouts</button>
+                )}
+              >
+                {series.length ? <PayoutsChart series={series} thisMonth={thisMonth} /> : <EmptyNote>No payouts recorded yet.</EmptyNote>}
+              </Card>
+
+              <Card title="Needs attention" subtitle={items.length ? `${items.length} ${items.length === 1 ? 'item' : 'items'}` : 'All clear'} bodyClassName="p-0 md:p-0">
+                {items.length === 0 ? (
+                  <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+                    <FeaturedIcon icon={CheckCircle} color="success" theme="light" size="lg" />
+                    <p className="text-sm text-tertiary">Nothing needs your attention right now.</p>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-secondary">
+                    {items.map(item => (
+                      <li key={item.title} className="flex gap-3 px-4 py-4 md:px-6">
+                        <FeaturedIcon
+                          icon={item.tone === 'gray' ? AlertCircle : AlertTriangle}
+                          color={item.tone === 'gray' ? 'gray' : item.tone}
+                          theme="light"
+                          size="sm"
+                        />
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <p className="text-sm font-semibold text-primary">{item.title}</p>
+                          <p className="text-sm text-tertiary">{item.detail}</p>
+                          <button onClick={item.onClick} className="mt-1 self-start text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover cursor-pointer">
+                            {item.action}
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+              <Card
+                className="xl:col-span-2"
+                title="Capital invested"
+                subtitle="Total invested by clients at the end of each month"
+              >
+                {series.length ? <TotalChart series={series.filter(p => p.month <= thisMonth)} dataKey="capitalTotal" name="Capital invested" /> : <EmptyNote>No investments yet.</EmptyNote>}
+              </Card>
+
+              <Card title="Capital by estate" subtitle={`${byEstate.length} active ${byEstate.length === 1 ? 'estate' : 'estates'}`}>
+                {byEstate.length === 0 ? (
+                  <EmptyNote>No estates yet.</EmptyNote>
+                ) : (
+                  <div className="flex flex-col gap-5">
+                    {byEstate.map(e => (
+                      <ShareRow
+                        key={e.id}
+                        label={e.name}
+                        value={compactNaira(e.capital)}
+                        ratio={e.share}
+                        detail={`${percent(e.share, 0)} of capital · ${e.investors} ${e.investors === 1 ? 'investor' : 'investors'} · ${e.plotsTaken} of ${e.plots} plots taken`}
+                        onClick={() => onSelectFarm(e.id)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+              <Card
+                className="xl:col-span-2"
+                title="Estates"
+                subtitle="Returns paid as a share of what was invested in each estate"
+                bodyClassName="p-0 md:p-0"
+                action={onNavigate && (
+                  <button onClick={() => onNavigate('ownership')} className={secondaryBtn}>Estates and owners</button>
+                )}
+              >
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-secondary bg-secondary text-xs font-medium text-tertiary">
+                        <th scope="col" className="px-4 py-3 text-left font-medium md:px-6">Estate</th>
+                        <th scope="col" className="px-4 py-3 text-right font-medium">Investors</th>
+                        <th scope="col" className="px-4 py-3 text-right font-medium">Capital</th>
+                        <th scope="col" className="px-4 py-3 text-right font-medium">Returns paid</th>
+                        <th scope="col" className="px-4 py-3 text-left font-medium">Status</th>
+                        <th scope="col" className="px-4 py-3 md:pr-6"><span className="sr-only">Actions</span></th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-secondary">
+                      {farms.length === 0 && (
+                        <tr><td colSpan={6} className="px-6 py-8 text-center text-tertiary">No estates yet. Use New → Estate to add one.</td></tr>
+                      )}
+                      {farms.map(farm => {
+                        const e = byEstate.find(x => x.id === farm.id);
+                        const estateCapital = e?.capital ?? farm.totalInvestmentReceived ?? 0;
+                        return (
+                          <tr key={farm.id} className="hover:bg-primary_hover">
+                            <th scope="row" className="px-4 py-4 text-left font-normal md:px-6">
                               <button onClick={() => onSelectFarm(farm.id)} className="text-left cursor-pointer">
-                                <span className="block font-semibold text-foreground hover:underline">{farm.name}</span>
-                                <span className="block text-[13px] text-muted-foreground">{[farm.location, farm.state].filter(Boolean).join(', ')}</span>
+                                <span className="block font-medium text-primary hover:underline">{farm.name}</span>
+                                <span className="block text-tertiary">{[farm.location, farm.state].filter(Boolean).join(', ')}</span>
                               </button>
                             </th>
-                            <td className="text-right px-4 py-3">{farm.investorCount ?? 0}</td>
-                            <td className="text-right px-4 py-3 font-semibold whitespace-nowrap">{formatNaira(farm.totalInvestmentReceived ?? 0)}</td>
-                            <td className="px-4 py-3">
-                              <span className={`text-[13px] font-semibold ${farm.isActive !== false ? 'text-success' : 'text-muted-foreground'}`}>
-                                {farm.isActive !== false ? 'Active' : 'Inactive'}
-                              </span>
+                            <td className="px-4 py-4 text-right text-tertiary tabular-nums">{e?.investors ?? farm.investorCount ?? 0}</td>
+                            <td className="px-4 py-4 text-right font-medium text-primary tabular-nums whitespace-nowrap">{formatNaira(estateCapital)}</td>
+                            <td className="px-4 py-4 text-right tabular-nums whitespace-nowrap">
+                              <span className="block text-primary">{formatNaira(e?.returnsPaid ?? 0)}</span>
+                              {estateCapital > 0 && <span className="block text-xs text-tertiary">{percent((e?.returnsPaid ?? 0) / estateCapital)}</span>}
                             </td>
-                            <td className="px-4 py-3 text-right">
-                              <button onClick={e => handleQuickEditFarm(farm, e)} className="text-[13px] font-semibold text-primary hover:underline cursor-pointer min-h-[32px]">
+                            <td className="px-4 py-4">
+                              <BadgeWithDot type="modern" size="sm" color={farm.isActive !== false ? 'success' : 'gray'}>
+                                {farm.isActive !== false ? 'Active' : 'Inactive'}
+                              </BadgeWithDot>
+                            </td>
+                            <td className="px-4 py-4 text-right md:pr-6">
+                              <button onClick={ev => handleQuickEditFarm(farm, ev)} className="text-sm font-semibold text-tertiary hover:text-secondary cursor-pointer">
                                 Edit
                               </button>
                             </td>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
 
-                <section aria-labelledby="admin-updates-heading" className="flex flex-col gap-3">
-                  <SectionHeading id="admin-updates-heading" title="Recent farm updates" />
-                  <ListPanel>
-                    {updates.length === 0 ? (
-                      <p className="p-5 text-sm text-muted-foreground">No updates posted yet.</p>
-                    ) : (
-                      updates.map(u => (
-                        <button key={u.id} onClick={() => onSelectFarm(u.farmId)} className="w-full text-left px-5 py-4 hover:bg-muted/40 cursor-pointer">
-                          <div className="text-xs text-muted-foreground">{[u.farmName, u.postedByName, shortDate(u.createdAt)].filter(Boolean).join(' · ')}</div>
-                          <div className="mt-1 text-[15px] font-semibold text-foreground">{u.title}</div>
+              <Card title="Recent farm updates" bodyClassName="p-0 md:p-0">
+                {updates.length === 0 ? (
+                  <EmptyNote>No updates posted yet.</EmptyNote>
+                ) : (
+                  <ul className="divide-y divide-secondary">
+                    {updates.map(u => (
+                      <li key={u.id}>
+                        <button onClick={() => onSelectFarm(u.farmId)} className="w-full px-4 py-4 text-left hover:bg-primary_hover cursor-pointer md:px-6">
+                          <p className="text-sm font-medium text-primary">{u.title}</p>
+                          <p className="mt-0.5 text-sm text-tertiary">{[u.farmName, u.postedByName, shortDate(u.createdAt)].filter(Boolean).join(' · ')}</p>
                         </button>
-                      ))
-                    )}
-                  </ListPanel>
-                </section>
-              </div>
-
-              <section aria-labelledby="attention-heading" className="xl:col-span-2 flex flex-col gap-3 min-w-0">
-                <SectionHeading id="attention-heading" title="Needs attention" />
-                <ListPanel>
-                  {items.length === 0 ? (
-                    <p className="p-5 text-sm text-muted-foreground">Nothing needs your attention right now.</p>
-                  ) : (
-                    items.map(item => (
-                      <div key={item.title} className="px-5 py-4 flex flex-col gap-1.5">
-                        <div className="text-sm font-semibold text-foreground">{item.title}</div>
-                        <div className="text-[13px] text-muted-foreground">{item.detail}</div>
-                        <button onClick={item.onClick} className="self-start text-sm font-semibold text-primary hover:underline cursor-pointer min-h-[32px]">
-                          {item.action} →
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </ListPanel>
-              </section>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
             </div>
           </div>
         );
       })()}
 
       {activeFormTab && (
-        <div id="admin-actions-section" className="order-2 scroll-mt-6 rounded-xl border border-border bg-card overflow-hidden">
+        <div id="admin-actions-section" className="order-2 scroll-mt-6 rounded-lg border border-border bg-card overflow-hidden">
           <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-border">
             <h2 className="text-base font-semibold text-foreground">
               {activeFormTab === 'farms' && selectedFarmToEdit !== 'new'
@@ -852,11 +959,11 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
                 <fieldset className="flex flex-col gap-2">
                   <legend className="text-sm font-medium text-foreground mb-1.5">Who can see it</legend>
                   <label className="flex items-center gap-2.5 text-sm text-foreground min-h-[32px] cursor-pointer">
-                    <input type="radio" name="doc-visibility" value="farm" checked={docVisibility === 'farm'} onChange={() => setDocVisibility('farm')} className="h-4 w-4 accent-[var(--primary)]" />
+                    <input type="radio" name="doc-visibility" value="farm" checked={docVisibility === 'farm'} onChange={() => setDocVisibility('farm')} className="h-4 w-4 accent-[var(--color-brand-600)]" />
                     Everyone who owns a farm in this estate
                   </label>
                   <label className="flex items-center gap-2.5 text-sm text-foreground min-h-[32px] cursor-pointer">
-                    <input type="radio" name="doc-visibility" value="plot" checked={docVisibility === 'plot'} onChange={() => setDocVisibility('plot')} className="h-4 w-4 accent-[var(--primary)]" />
+                    <input type="radio" name="doc-visibility" value="plot" checked={docVisibility === 'plot'} onChange={() => setDocVisibility('plot')} className="h-4 w-4 accent-[var(--color-brand-600)]" />
                     Only the owner of one farm
                   </label>
                 </fieldset>
@@ -893,7 +1000,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
                 <SavedNotice message={userSuccessMessage} />
                 <p className="text-sm text-muted-foreground">
                   Adding several investors at once?{' '}
-                  <button type="button" onClick={() => openTool('wizard')} className="font-semibold text-primary hover:underline cursor-pointer">
+                  <button type="button" onClick={() => openTool('wizard')} className="font-semibold text-brand-secondary hover:underline cursor-pointer">
                     Import a spreadsheet
                   </button>{' '}
                   instead.
@@ -1021,7 +1128,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
                 ) : (
                   <p className="text-sm text-muted-foreground">
                     There are no farm managers yet.{' '}
-                    <button type="button" onClick={() => { setNewRole('farm_manager'); openTool('user'); }} className="font-semibold text-primary hover:underline cursor-pointer">
+                    <button type="button" onClick={() => { setNewRole('farm_manager'); openTool('user'); }} className="font-semibold text-brand-secondary hover:underline cursor-pointer">
                       Add a manager account
                     </button>{' '}
                     first.
@@ -1093,7 +1200,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
                 </div>
 
                 <label className="flex items-start gap-3 cursor-pointer">
-                  <input type="checkbox" checked={farmIsActive} onChange={e => setFarmIsActive(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--primary)]" />
+                  <input type="checkbox" checked={farmIsActive} onChange={e => setFarmIsActive(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--color-brand-600)]" />
                   <span>
                     <span className="block text-sm font-medium text-foreground">Active</span>
                     <span className="block text-xs text-muted-foreground">Inactive estates are hidden from new allocations.</span>

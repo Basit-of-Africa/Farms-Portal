@@ -88,7 +88,7 @@ export default function PrivacyCenter({ user, token, onUserUpdated }: PrivacyCen
         <h1 className="font-bold text-2xl text-foreground">Privacy &amp; Data</h1>
         <p className="text-sm text-muted-foreground mt-1">
           Your rights under the Nigeria Data Protection Act 2023 and other data protection laws.{' '}
-          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary font-semibold underline underline-offset-4">
+          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-brand-secondary font-semibold underline underline-offset-4">
             Read the privacy notice
           </a>
         </p>
@@ -208,7 +208,7 @@ function MyPrivacy({ user, api, token, onUserUpdated }: { user: User; api: Api; 
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
-          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-primary underline underline-offset-4">
+          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand-secondary underline underline-offset-4">
             Open the privacy notice
           </a>
           <div>
@@ -447,10 +447,10 @@ function AuditLog({ api }: { api: Api }) {
     () => [
       { accessorKey: 'at', header: 'When', cell: ({ getValue }) => <span className="whitespace-nowrap">{fmt(getValue() as string)}</span> },
       { id: 'who', header: 'Who', accessorFn: e => e.actorName || e.actorId || 'system' },
-      { accessorKey: 'action', header: 'Action', cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string}</span> },
+      { accessorKey: 'action', header: 'Action', cell: ({ getValue }) => <span className="text-xs">{getValue() as string}</span> },
       { id: 'target', header: 'Target', accessorFn: e => (e.targetType ? `${e.targetType}:${e.targetId}` : ''), cell: ({ getValue }) => <span className="text-xs">{getValue() as string}</span> },
       { accessorKey: 'details', header: 'Details', cell: ({ getValue }) => <span className="text-xs">{getValue() as string}</span> },
-      { accessorKey: 'ip', header: 'IP', cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string}</span> }
+      { accessorKey: 'ip', header: 'IP', cell: ({ getValue }) => <span className="text-xs">{getValue() as string}</span> }
     ],
     []
   );
@@ -554,7 +554,7 @@ function Breaches({ api }: { api: Api }) {
                 const deadline = new Date(b.detectedAt).getTime() + 72 * 3600 * 1000;
                 const hoursLeft = Math.round((deadline - Date.now()) / 3600000);
                 return (
-                  <li key={b.id} className="rounded-2xl border border-border p-4 text-sm">
+                  <li key={b.id} className="rounded-xl border border-border p-4 text-sm">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold">{b.title}</span>
                       <StatusBadge status={b.status} />
@@ -657,7 +657,7 @@ function PrivacySettingsForm({ api }: { api: Api }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
-        <div className="rounded-2xl bg-warning/10 p-3 text-sm text-warning">
+        <div className="rounded-xl bg-warning/10 p-3 text-sm text-warning">
           The privacy notice is generated from these settings and is a starting template. Have it reviewed by a qualified data protection lawyer or DPO before relying on it.
         </div>
         <form onSubmit={form.handleSubmit(v => save(v))} className="flex flex-col gap-5" noValidate>

@@ -42,13 +42,13 @@ export default function Login({ onLoginSuccess }: LoginProps) {
 
   return (
     <div id="login-stage" className="min-h-screen bg-background flex flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md bg-card rounded-3xl shadow-premium overflow-hidden border border-border">
+      <div className="w-full max-w-md bg-card rounded-2xl shadow-xs overflow-hidden border border-border">
         <div className="bg-gradient-to-b from-[#143427] to-[#0E251B] px-8 py-10 text-center text-white">
-          <div className="mx-auto w-14 h-14 bg-brand/10 border border-brand/20 rounded-2xl flex items-center justify-center mb-4">
-            <Sprout className="h-8 w-8 text-brand" aria-hidden="true" />
+          <div className="mx-auto w-14 h-14 bg-brand-500/10 border border-brand-500/20 rounded-xl flex items-center justify-center mb-4">
+            <Sprout className="h-8 w-8 text-brand-500" aria-hidden="true" />
           </div>
           <h1 className="font-bold text-2xl tracking-wide">Adubiaro Farms</h1>
-          <p className="text-brand text-sm font-semibold mt-1">Investor Portal</p>
+          <p className="text-brand-500 text-sm font-semibold mt-1">Investor Portal</p>
         </div>
 
         <form onSubmit={handleSubmit(onSubmit)} className="p-8 flex flex-col gap-4" noValidate>
@@ -69,7 +69,7 @@ export default function Login({ onLoginSuccess }: LoginProps) {
         </form>
       </div>
 
-      <a href="/privacy" className="mt-6 text-sm font-semibold text-primary underline underline-offset-4">
+      <a href="/privacy" className="mt-6 text-sm font-semibold text-brand-secondary underline underline-offset-4">
         Privacy notice
       </a>
     </div>

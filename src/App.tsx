@@ -349,7 +349,7 @@ export default function App() {
           <button
             id="mobile-menu-toggle"
             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className="p-2 -ml-2 text-gray-300 hover:text-white rounded-xl min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer transition"
+            className="p-2 -ml-2 text-gray-300 hover:text-white rounded-lg min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer transition"
             aria-label={isSidebarOpen ? "Close menu" : "Open menu"}
             aria-expanded={isSidebarOpen}
             aria-controls="portal-sidebar"
@@ -484,7 +484,7 @@ export default function App() {
         {/* FINANCIAL LEDGER TAB - Enforce Manager-Level Block */}
         {activeTab === 'financials' && (
           currentUser.role === UserRole.FARM_MANAGER ? (
-            <div className="p-8 bg-red-50 border-l-4 border-red-500 rounded-2xl flex items-start gap-3">
+            <div className="p-8 bg-red-50 border-l-4 border-red-500 rounded-xl flex items-start gap-3">
               <ShieldAlert className="text-red-500 h-6 w-6 shrink-0 mt-0.5" />
               <div>
                 <h3 className="font-sans font-bold text-sm text-red-800">403 Operational Security Violation</h3>
@@ -533,7 +533,7 @@ export default function App() {
         {/* SUPER ADMIN CORE CONTROL CONSOLE SETTINGS TAB */}
         {activeTab === 'settings' && (
           currentUser.role !== UserRole.ADMIN ? (
-            <div className="p-8 bg-red-50 border-l-4 border-red-500 rounded-2xl flex items-start gap-3">
+            <div className="p-8 bg-red-50 border-l-4 border-red-500 rounded-xl flex items-start gap-3">
               <ShieldAlert className="text-red-500 h-6 w-6 shrink-0 mt-0.5" />
               <div>
                 <h3 className="font-sans font-bold text-sm text-red-800">403 Access Unauthorized</h3>
@@ -555,7 +555,7 @@ export default function App() {
         {/* INVESTORS DIRECTORY MANAGEMENT TAB */}
         {activeTab === 'investors' && (
           (currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.FARM_MANAGER) ? (
-            <div className="p-8 bg-red-50 border-l-4 border-red-500 rounded-2xl flex items-start gap-3">
+            <div className="p-8 bg-red-50 border-l-4 border-red-500 rounded-xl flex items-start gap-3">
               <ShieldAlert className="text-red-500 h-6 w-6 shrink-0 mt-0.5" />
               <div>
                 <h3 className="font-sans font-bold text-sm text-red-800">403 Access Unauthorized</h3>
@@ -582,7 +582,7 @@ export default function App() {
         {/* DEDICATED INVESTOR PROFILE PAGE (Admin Only) */}
         {activeTab === 'investor-profile' && selectedInvestorId && (
           currentUser.role !== UserRole.ADMIN ? (
-            <div className="p-8 bg-red-50 border-l-4 border-red-500 rounded-2xl flex items-start gap-3">
+            <div className="p-8 bg-red-50 border-l-4 border-red-500 rounded-xl flex items-start gap-3">
               <ShieldAlert className="text-red-500 h-6 w-6 shrink-0 mt-0.5" />
               <div>
                 <h3 className="font-sans font-bold text-sm text-red-800">403 Access Unauthorized</h3>
@@ -631,7 +631,7 @@ export default function App() {
       {isInstallModalOpen && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div 
-            className="bg-white dark:bg-stone-900 border border-[#2D6A4F]/20 dark:border-stone-800 rounded-3xl w-full max-w-md p-6 md:p-8 shadow-2xl relative overflow-hidden text-stone-800 dark:text-stone-100 animate-in fade-in zoom-in duration-200"
+            className="bg-white dark:bg-stone-900 border border-[#2D6A4F]/20 dark:border-stone-800 rounded-2xl w-full max-w-md p-6 md:p-8 shadow-2xl relative overflow-hidden text-stone-800 dark:text-stone-100 animate-in fade-in zoom-in duration-200"
             role="dialog"
             aria-modal="true"
             aria-labelledby="pwa-dialog-title"
@@ -645,7 +645,7 @@ export default function App() {
             </button>
 
             <div className="flex items-center gap-3 mb-4">
-              <div className="p-3 bg-[#1B4332]/10 dark:bg-[#52B788]/10 rounded-2xl text-[#1B4332] dark:text-[#52B788]">
+              <div className="p-3 bg-[#1B4332]/10 dark:bg-[#52B788]/10 rounded-xl text-[#1B4332] dark:text-[#52B788]">
                 <Smartphone className="h-6 w-6" />
               </div>
               <div>
@@ -665,7 +665,7 @@ export default function App() {
             <div className="space-y-4 max-h-[280px] overflow-y-auto pr-1">
               {/* Contextual warning for iframe */}
               {window.self !== window.top && (
-                <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 rounded-xl text-xs text-amber-800 dark:text-amber-300">
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 rounded-lg text-xs text-amber-800 dark:text-amber-300">
                   <p className="font-semibold flex items-center gap-1.5 mb-1 text-amber-900 dark:text-amber-200">
                     <ExternalLink className="h-3.5 w-3.5" />
                     Viewing inside Preview Frame
@@ -677,7 +677,7 @@ export default function App() {
               )}
 
               {/* Android Chrome */}
-              <div className="p-3.5 bg-stone-50 dark:bg-stone-800/40 rounded-xl border border-stone-100 dark:border-stone-800">
+              <div className="p-3.5 bg-stone-50 dark:bg-stone-800/40 rounded-lg border border-stone-100 dark:border-stone-800">
                 <h4 className="font-semibold text-xs text-[#1B4332] dark:text-emerald-400 flex items-center gap-2 mb-1.5">
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">1</span>
                   Android (Chrome)
@@ -688,7 +688,7 @@ export default function App() {
               </div>
 
               {/* iOS Safari */}
-              <div className="p-3.5 bg-stone-50 dark:bg-stone-800/40 rounded-xl border border-stone-100 dark:border-stone-800">
+              <div className="p-3.5 bg-stone-50 dark:bg-stone-800/40 rounded-lg border border-stone-100 dark:border-stone-800">
                 <h4 className="font-semibold text-xs text-[#1B4332] dark:text-emerald-400 flex items-center gap-2 mb-1.5">
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">2</span>
                   iPhone & iPad (Safari)
@@ -699,7 +699,7 @@ export default function App() {
               </div>
 
               {/* Desktop PC */}
-              <div className="p-3.5 bg-stone-50 dark:bg-stone-800/40 rounded-xl border border-stone-100 dark:border-stone-800">
+              <div className="p-3.5 bg-stone-50 dark:bg-stone-800/40 rounded-lg border border-stone-100 dark:border-stone-800">
                 <h4 className="font-semibold text-xs text-[#1B4332] dark:text-emerald-400 flex items-center gap-2 mb-1.5">
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">3</span>
                   Desktop PC (Chrome/Edge)
@@ -715,14 +715,14 @@ export default function App() {
                 href={window.location.href} 
                 target="_blank" 
                 rel="noopener noreferrer"
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs font-semibold bg-[#1B4332] hover:bg-[#2D6A4F] text-white transition-all duration-300 shadow-md text-center cursor-pointer"
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-xs font-semibold bg-[#1B4332] hover:bg-[#2D6A4F] text-white transition-all duration-300 shadow-md text-center cursor-pointer"
               >
                 <ExternalLink className="h-4 w-4" />
                 <span>Open Standalone Tab</span>
               </a>
               <button
                 onClick={() => setIsInstallModalOpen(false)}
-                className="flex-1 px-4 py-3 rounded-xl text-xs font-medium bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 transition-all text-center"
+                className="flex-1 px-4 py-3 rounded-lg text-xs font-medium bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 transition-all text-center"
               >
                 Got it, Thanks!
               </button>

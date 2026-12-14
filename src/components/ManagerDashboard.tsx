@@ -91,7 +91,7 @@ export default function ManagerDashboard({ user, token, onSelectFarm, triggerRef
   if (loading) {
     return (
       <div className="flex items-center justify-center p-12 min-h-[400px]" role="status" aria-label="Loading">
-        <div className="animate-spin rounded-full h-10 w-10 border-4 border-primary border-t-transparent" />
+        <div className="animate-spin rounded-full h-10 w-10 border-4 border-brand border-t-transparent" />
       </div>
     );
   }
@@ -137,9 +137,9 @@ export default function ManagerDashboard({ user, token, onSelectFarm, triggerRef
                 <button
                   key={farm.id}
                   onClick={() => onSelectFarm(farm.id)}
-                  className="group flex items-center gap-4 rounded-2xl border border-border bg-card p-4 text-left shadow-sm hover:shadow-premium-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  className="group flex items-center gap-4 rounded-xl border border-border bg-card p-4 text-left shadow-sm hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                 >
-                  <img src={farm.coverImage || '/farm-placeholder.svg'} alt="" className="w-16 h-16 rounded-xl object-cover border border-border" />
+                  <img src={farm.coverImage || '/farm-placeholder.svg'} alt="" className="w-16 h-16 rounded-lg object-cover border border-border" />
                   <span className="flex-1 min-w-0">
                     <span className="block font-bold">{farm.name}</span>
                     <span className="flex items-center gap-1 text-sm text-muted-foreground mt-0.5">
@@ -167,7 +167,7 @@ export default function ManagerDashboard({ user, token, onSelectFarm, triggerRef
                     <Card key={up.id} className="p-4 flex flex-col gap-3">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="text-sm font-semibold text-primary">{up.farmName}</p>
+                          <p className="text-sm font-semibold text-brand-secondary">{up.farmName}</p>
                           <p className="text-xs text-muted-foreground" title={new Date(up.createdAt).toLocaleString()}>{getRelativeTime(up.createdAt)}</p>
                         </div>
                         <div className="flex flex-wrap gap-1 justify-end">
@@ -181,7 +181,7 @@ export default function ManagerDashboard({ user, token, onSelectFarm, triggerRef
                       </div>
                       {up.photos?.[0] && (
                         <figure>
-                          <img src={up.photos[0].image || up.photos[0].url} alt={up.photos[0].caption || `Photo from ${up.title}`} referrerPolicy="no-referrer" loading="lazy" className="w-full h-40 object-cover rounded-xl border border-border" />
+                          <img src={up.photos[0].image || up.photos[0].url} alt={up.photos[0].caption || `Photo from ${up.title}`} referrerPolicy="no-referrer" loading="lazy" className="w-full h-40 object-cover rounded-lg border border-border" />
                           {up.photos[0].caption && <figcaption className="text-xs text-muted-foreground mt-1">{up.photos[0].caption}</figcaption>}
                         </figure>
                       )}
@@ -336,12 +336,12 @@ function PostUpdateForm({ farmId, farmName, token, onPosted }: { farmId: string;
           <div className="flex flex-col gap-2">
             <Label>Photo (optional)</Label>
             {preview ? (
-              <div className="relative rounded-2xl overflow-hidden border border-border max-w-md">
+              <div className="relative rounded-xl overflow-hidden border border-border max-w-md">
                 <img src={preview} alt="Selected photo" className="w-full max-h-56 object-cover" />
                 <Button type="button" size="sm" variant="secondary" className="absolute top-2 right-2" onClick={clearPhoto}><Trash2 /> Remove</Button>
               </div>
             ) : cameraOn ? (
-              <div className="relative rounded-2xl overflow-hidden bg-black max-w-md aspect-video">
+              <div className="relative rounded-xl overflow-hidden bg-black max-w-md aspect-video">
                 <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
                 <div className="absolute bottom-3 inset-x-0 flex justify-center gap-2">
                   <Button type="button" size="sm" onClick={capture}><Camera /> Take photo</Button>
@@ -374,7 +374,7 @@ function PostUpdateForm({ farmId, farmName, token, onPosted }: { farmId: string;
             )}
           </div>
 
-          <div className="rounded-2xl border border-border p-4 flex flex-col gap-3">
+          <div className="rounded-xl border border-border p-4 flex flex-col gap-3">
             <div className="flex items-start gap-3">
               <Checkbox id="up-targeted" checked={targeted} onCheckedChange={v => { setTargeted(!!v); if (!v) setTargetIds([]); }} className="mt-0.5" />
               <Label htmlFor="up-targeted" className="leading-snug cursor-pointer">
@@ -390,7 +390,7 @@ function PostUpdateForm({ farmId, farmName, token, onPosted }: { farmId: string;
                   {investors.map(inv => {
                     const checked = targetIds.includes(inv.id);
                     return (
-                      <label key={inv.id} className={`flex items-center gap-3 rounded-xl border p-2.5 text-sm cursor-pointer ${checked ? 'border-primary bg-accent/40' : 'border-border hover:bg-muted/50'}`}>
+                      <label key={inv.id} className={`flex items-center gap-3 rounded-lg border p-2.5 text-sm cursor-pointer ${checked ? 'border-brand bg-accent/40' : 'border-border hover:bg-muted/50'}`}>
                         <Checkbox checked={checked} onCheckedChange={v => setTargetIds(ids => (v ? [...ids, inv.id] : ids.filter(id => id !== inv.id)))} />
                         <span className="min-w-0">
                           <span className="block font-semibold truncate">{inv.name}</span>
@@ -474,7 +474,7 @@ function UploadDocumentForm({ farmId, token, onUploaded }: { farmId: string; tok
             <Input
               ref={fileRef}
               type="file"
-              className="h-auto py-2 file:mr-3 file:rounded-lg file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-secondary-foreground"
+              className="h-auto py-2 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-primary file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand-secondary"
               onChange={ev => {
                 setFile(ev.target.files?.[0] || null);
                 setFileError(null);

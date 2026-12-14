@@ -829,14 +829,14 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       
       {/* Banner Notifications */}
       {successMessage && (
-        <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-2xl flex items-center gap-3 animate-fade-in text-xs font-semibold shadow-premium">
+        <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-xl flex items-center gap-3 animate-fade-in text-xs font-semibold shadow-xs">
           <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
           <span>{successMessage}</span>
         </div>
       )}
 
       {error && (
-        <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300 rounded-2xl flex items-start gap-3 animate-fade-in text-xs">
+        <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300 rounded-xl flex items-start gap-3 animate-fade-in text-xs">
           <AlertCircle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
           <div>
             <span className="font-bold">Execution Warning:</span>
@@ -846,13 +846,13 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       )}
 
       {/* Control Header & Actions bar */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-card border border-border p-5 rounded-3xl shadow-sm">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-card border border-border p-5 rounded-2xl shadow-sm">
         <div className="flex items-center gap-3 w-full xl:w-auto">
-          <div className="p-2.5 bg-[#52B788]/10 rounded-2xl text-primary dark:text-[#52B788]">
+          <div className="p-2.5 bg-[#52B788]/10 rounded-xl text-brand-secondary dark:text-[#52B788]">
             <Briefcase className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-serif font-extrabold text-base text-primary dark:text-[#52B788]">
+            <h2 className="font-extrabold text-base text-brand-secondary dark:text-[#52B788]">
               {roleFilter === 'ALL'
                 ? 'All accounts'
                 : roleFilter === 'INVESTOR'
@@ -861,7 +861,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 ? 'Farm Managers'
                 : 'Administrators'}
             </h2>
-            <p className="text-[10px] font-mono text-muted-foreground">
+            <p className="text-[10px] text-muted-foreground">
               {roleFilter === 'ALL'
                 ? 'Investors, farm managers and administrators'
                 : roleFilter === 'INVESTOR'
@@ -883,7 +883,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 placeholder="Search accounts..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2.5 text-xs bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring transition text-foreground dark:text-stone-100"
+                className="w-full pl-9 pr-4 py-2.5 text-xs bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring transition text-foreground dark:text-stone-100"
               />
             </div>
 
@@ -893,7 +893,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 setRoleFilter(e.target.value);
                 setSelectedUserIds([]); // Clear selection on filter change
               }}
-              className="px-3.5 py-2.5 text-xs bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-bold cursor-pointer shrink-0 outline-none shadow-sm"
+              className="px-3.5 py-2.5 text-xs bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-bold cursor-pointer shrink-0 outline-none shadow-sm"
             >
               <option value="ALL">All Roles</option>
               <option value="INVESTOR">Investors</option>
@@ -905,7 +905,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
           <div className="flex items-center gap-2">
             <button
               onClick={handleExportCsv}
-              className="flex items-center justify-center gap-1.5 px-3 py-2.5 border border-border dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-foreground dark:text-stone-300 rounded-xl text-xs font-bold cursor-pointer transition shrink-0"
+              className="flex items-center justify-center gap-1.5 px-3 py-2.5 border border-border dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-foreground dark:text-stone-300 rounded-lg text-xs font-bold cursor-pointer transition shrink-0"
               title="Export all investors as CSV"
             >
               <Download className="h-4 w-4" />
@@ -919,7 +919,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 setBulkResults(null);
                 setIsImportModalOpen(true);
               }}
-              className="flex items-center justify-center gap-1.5 px-3 py-2.5 border border-border dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-foreground dark:text-stone-300 rounded-xl text-xs font-bold cursor-pointer transition shrink-0"
+              className="flex items-center justify-center gap-1.5 px-3 py-2.5 border border-border dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-foreground dark:text-stone-300 rounded-lg text-xs font-bold cursor-pointer transition shrink-0"
               title="Bulk import investors via CSV"
             >
               <Upload className="h-4 w-4" />
@@ -928,7 +928,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
             <button
               onClick={() => setIsCreateModalOpen(true)}
-              className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#1B4332] hover:bg-[#2D6A4F] text-[#FBF9F4] hover:text-white rounded-xl text-xs font-bold shadow-md cursor-pointer transition shrink-0"
+              className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#1B4332] hover:bg-[#2D6A4F] text-[#FBF9F4] hover:text-white rounded-lg text-xs font-bold shadow-md cursor-pointer transition shrink-0"
             >
               <UserPlus className="h-4 w-4" />
               <span>Add Account</span>
@@ -939,11 +939,11 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
       {/* Select All Bar & View Mode Switcher */}
       {!loading && filteredInvestors.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-muted/50 dark:bg-stone-900/70 border border-stone-200/50 dark:border-stone-800 px-4.5 py-3 rounded-2xl text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-muted/50 dark:bg-stone-900/70 border border-stone-200/50 dark:border-stone-800 px-4.5 py-3 rounded-xl text-xs">
           <div className="flex items-center gap-2.5">
             <button
               onClick={toggleSelectAll}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-card dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-750 font-semibold text-foreground dark:text-stone-300 transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-card dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-750 font-semibold text-foreground dark:text-stone-300 transition cursor-pointer"
             >
               {filteredInvestors.length > 0 && filteredInvestors.every(inv => selectedUserIds.includes(inv.id)) ? (
                 <CheckSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
@@ -956,7 +956,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   : 'Select All'}
               </span>
             </button>
-            <span className="text-gray-300 dark:text-stone-700 font-mono">|</span>
+            <span className="text-gray-300 dark:text-stone-700">|</span>
             <span className="text-muted-foreground dark:text-stone-400">
               Showing <strong>{filteredInvestors.length}</strong> investors
             </span>
@@ -964,7 +964,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
           <div className="flex items-center gap-3 ml-auto">
             {selectedUserIds.length > 0 && (
-              <div className="flex items-center gap-1.5 text-[#2D6A4F] dark:text-[#52B788] font-bold font-mono">
+              <div className="flex items-center gap-1.5 text-[#2D6A4F] dark:text-[#52B788] font-bold">
                 <span className="h-2 w-2 rounded-full bg-[#52B788] animate-pulse" />
                 <span>{selectedUserIds.length} selected for batch operations</span>
               </div>
@@ -972,7 +972,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
             {/* Grid / Table View Toggle */}
             <div
-              className="inline-flex items-center bg-card dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl p-1 shadow-xs"
+              className="inline-flex items-center bg-card dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg p-1 shadow-xs"
               role="group"
               aria-label="Investors display layout"
             >
@@ -1013,10 +1013,10 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center gap-3">
           <Loader2 className="h-8 w-8 text-[#52B788] animate-spin" />
-          <p className="text-xs font-mono text-muted-foreground">Saving…</p>
+          <p className="text-xs text-muted-foreground">Saving…</p>
         </div>
       ) : filteredInvestors.length === 0 ? (
-        <div className="py-20 bg-card dark:bg-stone-900 rounded-3xl border border-border dark:border-stone-800 text-center flex flex-col items-center justify-center p-6">
+        <div className="py-20 bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 text-center flex flex-col items-center justify-center p-6">
           <User className="h-10 w-10 text-gray-300 dark:text-stone-700 mb-2" />
           <h3 className="font-sans font-bold text-foreground dark:text-stone-300 text-sm">No Investors Found</h3>
           <p className="text-xs text-muted-foreground max-w-sm mt-1">
@@ -1041,7 +1041,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
             return (
               <div 
                 key={inv.id}
-                className={`bg-card dark:bg-stone-900 border rounded-3xl p-5 hover:shadow-premium transition-all duration-300 flex flex-col justify-between group relative min-w-0 overflow-hidden ${
+                className={`bg-card dark:bg-stone-900 border rounded-2xl p-5 hover:shadow-xs transition-all duration-300 flex flex-col justify-between group relative min-w-0 overflow-hidden ${
                   isSelected
                     ? 'border-[#52B788] bg-emerald-50/30 dark:bg-emerald-950/10 ring-2 ring-[#52B788]/30 shadow-md scale-[1.015]'
                     : 'border-border dark:border-stone-800'
@@ -1057,7 +1057,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                         e.stopPropagation();
                         toggleSelectUser(inv.id);
                       }}
-                      className="p-1 text-[#2D6A4F] hover:text-primary dark:text-[#52B788] transition cursor-pointer shrink-0"
+                      className="p-1 text-[#2D6A4F] hover:text-brand-secondary dark:text-[#52B788] transition cursor-pointer shrink-0"
                       title={isSelected ? "Deselect user" : "Select user for batch operations"}
                     >
                       {isSelected ? (
@@ -1074,26 +1074,26 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                         className="flex items-center gap-2.5 min-w-0 flex-1 text-left group/profile cursor-pointer"
                         title={`View ${inv.name}'s portfolio & returns`}
                       >
-                        <div className="w-10 h-10 rounded-full bg-[#52B788]/10 group-hover/profile:bg-[#1B4332] text-primary dark:text-[#52B788] group-hover/profile:text-white flex items-center justify-center font-bold text-xs shrink-0 transition-colors">
+                        <div className="w-10 h-10 rounded-full bg-[#52B788]/10 group-hover/profile:bg-[#1B4332] text-brand-secondary dark:text-[#52B788] group-hover/profile:text-white flex items-center justify-center font-bold text-xs shrink-0 transition-colors">
                           {inv.name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase()}
                         </div>
                         <div className="min-w-0 flex-1">
                           <h4 className="font-sans font-bold text-sm text-foreground dark:text-stone-100 group-hover/profile:text-[#2D6A4F] dark:group-hover/profile:text-[#52B788] group-hover/profile:underline transition-colors truncate">
                             {inv.name}
                           </h4>
-                          <p className="text-[10px] font-mono text-muted-foreground truncate">@{inv.username}</p>
+                          <p className="text-[10px] text-muted-foreground truncate">@{inv.username}</p>
                         </div>
                       </button>
                     ) : (
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <div className="w-10 h-10 rounded-full bg-[#52B788]/10 text-primary dark:text-[#52B788] flex items-center justify-center font-bold text-xs shrink-0">
+                        <div className="w-10 h-10 rounded-full bg-[#52B788]/10 text-brand-secondary dark:text-[#52B788] flex items-center justify-center font-bold text-xs shrink-0">
                           {inv.name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase()}
                         </div>
                         <div className="min-w-0 flex-1">
                           <h4 className="font-sans font-bold text-sm text-foreground dark:text-stone-100 group-hover:text-[#2D6A4F] dark:group-hover:text-[#52B788] transition-colors truncate">
                             {inv.name}
                           </h4>
-                          <p className="text-[10px] font-mono text-muted-foreground truncate">@{inv.username}</p>
+                          <p className="text-[10px] text-muted-foreground truncate">@{inv.username}</p>
                         </div>
                       </div>
                     )}
@@ -1101,7 +1101,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
                   {/* Role & Status Badges */}
                   <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-                    <span className={`text-[8.5px] font-mono font-extrabold px-2.5 py-0.5 rounded-full border whitespace-nowrap max-w-full truncate ${
+                    <span className={`text-[8.5px] font-extrabold px-2.5 py-0.5 rounded-full border whitespace-nowrap max-w-full truncate ${
                       inv.role === UserRole.ADMIN
                         ? 'bg-purple-50 dark:bg-purple-950/20 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-800/40'
                         : inv.role === UserRole.FARM_MANAGER
@@ -1110,7 +1110,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                     }`}>
                       {inv.role.toUpperCase()}
                     </span>
-                    <span className={`text-[8px] font-mono font-extrabold px-2 py-0.5 rounded-full border whitespace-nowrap ${
+                    <span className={`text-[8px] font-extrabold px-2 py-0.5 rounded-full border whitespace-nowrap ${
                       inv.isActive !== false
                         ? 'bg-emerald-50/60 dark:bg-emerald-950/10 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/20'
                         : 'bg-muted dark:bg-stone-800 text-muted-foreground dark:text-stone-400 border-border dark:border-stone-700'
@@ -1133,7 +1133,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   )}
                   <div className="flex items-center gap-2.5">
                     <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                    <span className="text-[10px] font-mono text-muted-foreground">ID: {inv.id}</span>
+                    <span className="text-[10px] text-muted-foreground">ID: {inv.id}</span>
                   </div>
                 </div>
               </div>
@@ -1145,7 +1145,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 <button
                   onClick={() => handleToggleActive(inv)}
                   title={inv.isActive !== false ? "Deactivate Profile" : "Activate Profile"}
-                  className="flex items-center gap-1.5 text-muted-foreground hover:text-[#52B788] transition text-[10px] font-mono"
+                  className="flex items-center gap-1.5 text-muted-foreground hover:text-[#52B788] transition text-[10px]"
                 >
                   {inv.isActive !== false ? (
                     <ToggleRight className="h-6 w-6 text-emerald-500 cursor-pointer" />
@@ -1159,7 +1159,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => openMessageModal(inv)}
-                    className="p-2 bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 rounded-xl transition cursor-pointer"
+                    className="p-2 bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 rounded-lg transition cursor-pointer"
                     title="Message / Mail Investor"
                   >
                     <Mail className="h-4 w-4" />
@@ -1167,7 +1167,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
                   <button
                     onClick={() => openEditModal(inv)}
-                    className="p-2 bg-[#52B788]/10 text-primary dark:text-[#52B788] hover:bg-[#52B788]/20 rounded-xl transition cursor-pointer"
+                    className="p-2 bg-[#52B788]/10 text-brand-secondary dark:text-[#52B788] hover:bg-[#52B788]/20 rounded-lg transition cursor-pointer"
                     title="Modify Details"
                   >
                     <Edit2 className="h-4 w-4" />
@@ -1175,7 +1175,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
                   <button
                     onClick={() => openDeleteModal(inv)}
-                    className="p-2 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 rounded-xl transition cursor-pointer"
+                    className="p-2 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 rounded-lg transition cursor-pointer"
                     title="Permanently Remove Profile"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -1190,11 +1190,11 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       {/* 1. Create Investor Modal */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card dark:bg-stone-900 rounded-3xl border border-border dark:border-stone-800 max-w-md w-full shadow-premium p-6 overflow-hidden animate-fade-in">
+          <div className="bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 max-w-md w-full shadow-xs p-6 overflow-hidden animate-fade-in">
             <div className="flex items-center justify-between pb-4 border-b border-border dark:border-stone-800">
               <div className="flex items-center gap-2">
                 <UserPlus className="h-5 w-5 text-[#2D6A4F] dark:text-[#52B788]" />
-                <h3 className="font-serif font-extrabold text-sm text-primary dark:text-[#52B788]">Add System Account & Role</h3>
+                <h3 className="font-extrabold text-sm text-brand-secondary dark:text-[#52B788]">Add System Account & Role</h3>
               </div>
               <button 
                 onClick={() => setIsCreateModalOpen(false)}
@@ -1206,7 +1206,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
             <form onSubmit={handleCreateInvestor} className="mt-4 space-y-4">
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   Full Name *
                 </label>
                 <input
@@ -1215,13 +1215,13 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   placeholder="e.g. Alaba Michael"
                   value={createForm.name}
                   onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                  <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                     Username *
                   </label>
                   <input
@@ -1230,11 +1230,11 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                     placeholder="e.g. alaba_m"
                     value={createForm.username}
                     onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })}
-                    className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                    className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                  <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                     Temporary Password
                   </label>
                   <input
@@ -1242,13 +1242,13 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                     placeholder="Auto generated if blank"
                     value={createForm.password}
                     onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-                    className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                    className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   Email Address *
                 </label>
                 <input
@@ -1257,12 +1257,12 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   placeholder="e.g. alaba@example.com"
                   value={createForm.email}
                   onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   Phone Number
                 </label>
                 <input
@@ -1270,18 +1270,18 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   placeholder="e.g. +234 801 234 5678"
                   value={createForm.phone}
                   onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   System Role / Permission Tier
                 </label>
                 <select
                   value={createForm.role}
                   onChange={(e) => setCreateForm({ ...createForm, role: e.target.value as UserRole })}
-                  className="w-full text-xs px-3.5 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-bold outline-none"
+                  className="w-full text-xs px-3.5 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-bold outline-none"
                 >
                   <option value={UserRole.INVESTOR}>Investor (Default)</option>
                   <option value={UserRole.FARM_MANAGER}>Farm Manager</option>
@@ -1293,14 +1293,14 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-xl text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
+                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-lg text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoading}
-                  className="px-4 py-2 bg-[#1B4332] text-white hover:bg-[#2D6A4F] rounded-xl text-xs font-bold shadow-md cursor-pointer flex items-center gap-1"
+                  className="px-4 py-2 bg-[#1B4332] text-white hover:bg-[#2D6A4F] rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center gap-1"
                 >
                   {actionLoading && <Loader2 className="h-3 w-3 animate-spin" />}
                   <span>Save Profile</span>
@@ -1314,11 +1314,11 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       {/* 2. Edit/Modify Investor Modal */}
       {isEditModalOpen && selectedInvestor && (
         <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card dark:bg-stone-900 rounded-3xl border border-border dark:border-stone-800 max-w-md w-full shadow-premium p-6 overflow-hidden animate-fade-in">
+          <div className="bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 max-w-md w-full shadow-xs p-6 overflow-hidden animate-fade-in">
             <div className="flex items-center justify-between pb-4 border-b border-border dark:border-stone-800">
               <div className="flex items-center gap-2">
                 <Edit2 className="h-5 w-5 text-[#2D6A4F] dark:text-[#52B788]" />
-                <h3 className="font-serif font-extrabold text-sm text-primary dark:text-[#52B788]">Modify Details</h3>
+                <h3 className="font-extrabold text-sm text-brand-secondary dark:text-[#52B788]">Modify Details</h3>
               </div>
               <button 
                 onClick={() => setIsEditModalOpen(false)}
@@ -1330,7 +1330,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
             <form onSubmit={handleEditInvestor} className="mt-4 space-y-4">
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   Full Name
                 </label>
                 <input
@@ -1338,12 +1338,12 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   required
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   Username
                 </label>
                 <input
@@ -1351,12 +1351,12 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   required
                   value={editForm.username}
                   onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   Email Address
                 </label>
                 <input
@@ -1364,30 +1364,30 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   required
                   value={editForm.email}
                   onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   Phone Number
                 </label>
                 <input
                   type="text"
                   value={editForm.phone}
                   onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   System Role
                 </label>
                 <select
                   value={editForm.role}
                   onChange={(e) => setEditForm({ ...editForm, role: e.target.value as UserRole })}
-                  className="w-full text-xs px-3.5 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-bold outline-none"
+                  className="w-full text-xs px-3.5 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-bold outline-none"
                 >
                   <option value={UserRole.INVESTOR}>Investor</option>
                   <option value={UserRole.FARM_MANAGER}>Farm Manager</option>
@@ -1396,7 +1396,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   Set New Password
                 </label>
                 <input
@@ -1404,13 +1404,13 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   placeholder="Leave blank to keep current"
                   value={editForm.password || ''}
                   onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                 />
               </div>
 
-              <div className="flex items-center justify-between bg-muted/50 dark:bg-stone-800/60 p-3 rounded-xl">
+              <div className="flex items-center justify-between bg-muted/50 dark:bg-stone-800/60 p-3 rounded-lg">
                 <div>
-                  <h4 className="text-xs font-bold text-primary dark:text-stone-200">Account Authorization Status</h4>
+                  <h4 className="text-xs font-bold text-brand-secondary dark:text-stone-200">Account Authorization Status</h4>
                   <p className="text-[9px] text-muted-foreground">Controls whether investor is permitted to log in</p>
                 </div>
                 <button
@@ -1430,14 +1430,14 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 <button
                   type="button"
                   onClick={() => setIsEditModalOpen(false)}
-                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-xl text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
+                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-lg text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoading}
-                  className="px-4 py-2 bg-[#1B4332] text-white hover:bg-[#2D6A4F] rounded-xl text-xs font-bold shadow-md cursor-pointer flex items-center gap-1"
+                  className="px-4 py-2 bg-[#1B4332] text-white hover:bg-[#2D6A4F] rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center gap-1"
                 >
                   {actionLoading && <Loader2 className="h-3 w-3 animate-spin" />}
                   <span>Save Changes</span>
@@ -1451,7 +1451,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       {/* 3. Delete Confirmation Modal */}
       {isDeleteModalOpen && selectedInvestor && (
         <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card dark:bg-stone-900 rounded-3xl border border-red-100 dark:border-stone-800 max-w-sm w-full shadow-premium p-6 overflow-hidden animate-fade-in">
+          <div className="bg-card dark:bg-stone-900 rounded-2xl border border-red-100 dark:border-stone-800 max-w-sm w-full shadow-xs p-6 overflow-hidden animate-fade-in">
             <div className="text-center">
               <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-50 text-red-600 mb-4">
                 <ShieldAlert className="h-6 w-6" />
@@ -1466,7 +1466,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
               <button
                 type="button"
                 onClick={() => setIsDeleteModalOpen(false)}
-                className="flex-1 py-2.5 border border-border dark:border-stone-700 rounded-xl text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
+                className="flex-1 py-2.5 border border-border dark:border-stone-700 rounded-lg text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
               >
                 No, Keep Profile
               </button>
@@ -1474,7 +1474,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 type="button"
                 onClick={handleDeleteInvestor}
                 disabled={actionLoading}
-                className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer flex items-center justify-center gap-1"
+                className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center justify-center gap-1"
               >
                 {actionLoading && <Loader2 className="h-3 w-3 animate-spin" />}
                 <span>Yes, Delete</span>
@@ -1487,11 +1487,11 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       {/* 4. Message / Direct Mail Modal */}
       {isMessageModalOpen && selectedInvestor && (
         <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card dark:bg-stone-900 rounded-3xl border border-border dark:border-stone-800 max-w-lg w-full shadow-premium p-6 overflow-hidden animate-fade-in">
+          <div className="bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 max-w-lg w-full shadow-xs p-6 overflow-hidden animate-fade-in">
             <div className="flex items-center justify-between pb-4 border-b border-border dark:border-stone-800">
               <div className="flex items-center gap-2">
                 <Mail className="h-5 w-5 text-[#2D6A4F] dark:text-[#52B788]" />
-                <h3 className="font-serif font-extrabold text-sm text-primary dark:text-[#52B788]">Send Private Message</h3>
+                <h3 className="font-extrabold text-sm text-brand-secondary dark:text-[#52B788]">Send Private Message</h3>
               </div>
               <button 
                 onClick={() => setIsMessageModalOpen(false)}
@@ -1501,14 +1501,14 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
               </button>
             </div>
 
-            <div className="mt-4 p-3 bg-muted/50 dark:bg-stone-800 border border-border dark:border-stone-800 rounded-2xl flex items-center justify-between text-[11px] text-muted-foreground">
+            <div className="mt-4 p-3 bg-muted/50 dark:bg-stone-800 border border-border dark:border-stone-800 rounded-xl flex items-center justify-between text-[11px] text-muted-foreground">
               <span>Sending communication to:</span>
-              <span className="font-bold text-primary dark:text-[#52B788]">{selectedInvestor.name} ({selectedInvestor.email})</span>
+              <span className="font-bold text-brand-secondary dark:text-[#52B788]">{selectedInvestor.name} ({selectedInvestor.email})</span>
             </div>
 
             <form onSubmit={handleSendMessage} className="mt-4 space-y-4">
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   Mailing Subject
                 </label>
                 <input
@@ -1517,12 +1517,12 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   placeholder="e.g. Adubiaro Farm Update Q3"
                   value={messageForm.subject}
                   onChange={(e) => setMessageForm({ ...messageForm, subject: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   Message Body
                 </label>
                 <textarea
@@ -1530,30 +1530,30 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   rows={6}
                   value={messageForm.body}
                   onChange={(e) => setMessageForm({ ...messageForm, body: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-sans leading-relaxed"
+                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-sans leading-relaxed"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-mono font-extrabold text-primary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
                   Attachment (Image or Video)
                 </label>
                 {messageAttachmentPreview ? (
-                  <div className="relative border border-border dark:border-stone-800 rounded-2xl p-2 bg-muted/40 dark:bg-stone-800 flex items-center gap-3">
+                  <div className="relative border border-border dark:border-stone-800 rounded-xl p-2 bg-muted/40 dark:bg-stone-800 flex items-center gap-3">
                     {messageAttachment?.type.startsWith('video/') ? (
-                      <div className="h-14 w-14 bg-muted dark:bg-stone-700 rounded-xl flex items-center justify-center text-[#2D6A4F] shrink-0">
+                      <div className="h-14 w-14 bg-muted dark:bg-stone-700 rounded-lg flex items-center justify-center text-[#2D6A4F] shrink-0">
                         <FileVideo className="h-6 w-6" />
                       </div>
                     ) : (
                       <img
                         src={messageAttachmentPreview}
                         alt="Attachment preview"
-                        className="h-14 w-14 object-cover rounded-xl border border-border dark:border-stone-700 shrink-0"
+                        className="h-14 w-14 object-cover rounded-lg border border-border dark:border-stone-700 shrink-0"
                       />
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-semibold text-stone-800 dark:text-stone-200 truncate">{messageAttachment?.name}</p>
-                      <p className="text-[10px] text-muted-foreground font-mono">
+                      <p className="text-[10px] text-muted-foreground">
                         {(messageAttachment ? (messageAttachment.size / (1024 * 1024)).toFixed(2) : '0')} MB
                       </p>
                     </div>
@@ -1571,7 +1571,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
                     onClick={() => document.getElementById('message-attachment-input')?.click()}
-                    className={`border-2 border-dashed rounded-2xl p-4 text-center cursor-pointer transition-colors ${
+                    className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-colors ${
                       isDragging
                         ? 'border-[#2D6A4F] bg-[#2D6A4F]/5 dark:border-[#52B788] dark:bg-[#52B788]/5'
                         : 'border-border hover:border-[#2D6A4F] bg-muted/40 hover:bg-stone-50/50 dark:border-stone-700 dark:bg-stone-800 dark:hover:border-[#52B788]'
@@ -1603,14 +1603,14 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 <button
                   type="button"
                   onClick={() => setIsMessageModalOpen(false)}
-                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-xl text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
+                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-lg text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoading}
-                  className="px-4 py-2 bg-[#1B4332] text-white hover:bg-[#2D6A4F] rounded-xl text-xs font-bold shadow-md cursor-pointer flex items-center gap-1"
+                  className="px-4 py-2 bg-[#1B4332] text-white hover:bg-[#2D6A4F] rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center gap-1"
                 >
                   {actionLoading && <Loader2 className="h-3 w-3 animate-spin" />}
                   <span>Send message</span>
@@ -1624,11 +1624,11 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       {/* 5. Bulk Import Modal */}
       {isImportModalOpen && (
         <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card dark:bg-stone-900 rounded-3xl border border-border dark:border-stone-800 max-w-lg w-full shadow-premium p-6 overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
+          <div className="bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 max-w-lg w-full shadow-xs p-6 overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between pb-4 border-b border-border dark:border-stone-800 shrink-0">
               <div className="flex items-center gap-2">
                 <Upload className="h-5 w-5 text-[#2D6A4F] dark:text-[#52B788]" />
-                <h3 className="font-serif font-extrabold text-sm text-primary dark:text-[#52B788]">Bulk Import Investors</h3>
+                <h3 className="font-extrabold text-sm text-brand-secondary dark:text-[#52B788]">Bulk Import Investors</h3>
               </div>
               <button 
                 onClick={() => setIsImportModalOpen(false)}
@@ -1640,7 +1640,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
             <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
               {/* Instructions and Template Download */}
-              <div className="p-4 bg-muted/50 dark:bg-stone-800 border border-border dark:border-stone-800 rounded-2xl text-xs space-y-2.5">
+              <div className="p-4 bg-muted/50 dark:bg-stone-800 border border-border dark:border-stone-800 rounded-xl text-xs space-y-2.5">
                 <p className="font-semibold text-foreground dark:text-stone-300">How the CSV upload works:</p>
                 <p className="text-muted-foreground dark:text-stone-400 leading-relaxed">
                   Import multiple investors at once by uploading a standard comma-separated values (CSV) file. 
@@ -1648,7 +1648,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   <code className="bg-stone-200 dark:bg-stone-800 px-1 py-0.5 rounded text-red-700 dark:text-red-400 font-mono">name</code>, and 
                   <code className="bg-stone-200 dark:bg-stone-800 px-1 py-0.5 rounded text-red-700 dark:text-red-400 font-mono">email</code> columns.
                 </p>
-                <p className="text-muted-foreground dark:text-stone-400 leading-relaxed text-[11px] bg-card dark:bg-stone-900 p-2.5 rounded-xl border border-stone-200/40">
+                <p className="text-muted-foreground dark:text-stone-400 leading-relaxed text-[11px] bg-card dark:bg-stone-900 p-2.5 rounded-lg border border-stone-200/40">
                   ⚡ <b>Register User & Link Plot</b>:<br />
                   Optionally supply <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">farmEstate</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">plotNumber</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">sizeHectares</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">sizeUnit</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">cropType</code>, and <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">investmentAmount</code> columns to automatically create and allocate a deeded plot inside the designated farm.
                 </p>
@@ -1657,7 +1657,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   <button
                     type="button"
                     onClick={handleDownloadSampleCsv}
-                    className="text-[10px] font-mono text-[#2D6A4F] hover:text-primary dark:text-[#52B788] dark:hover:text-[#40916C] flex items-center gap-1.5 bg-[#52B788]/10 hover:bg-[#52B788]/20 px-3 py-1.5 rounded-lg transition duration-200 cursor-pointer"
+                    className="text-[10px] text-[#2D6A4F] hover:text-brand-secondary dark:text-[#52B788] dark:hover:text-[#40916C] flex items-center gap-1.5 bg-[#52B788]/10 hover:bg-[#52B788]/20 px-3 py-1.5 rounded-lg transition duration-200 cursor-pointer"
                   >
                     <FileText className="h-3.5 w-3.5" />
                     Download CSV Template
@@ -1683,7 +1683,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   }
                 }}
                 onClick={() => document.getElementById('investor-bulk-csv-input')?.click()}
-                className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all duration-300 ${
+                className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all duration-300 ${
                   isDraggingCsv
                     ? 'border-[#2D6A4F] bg-emerald-50/20 dark:border-[#52B788] dark:bg-stone-800/40'
                     : 'border-border hover:border-[#2D6A4F] bg-muted/40 hover:bg-stone-50/50 dark:border-stone-700 dark:bg-stone-800 dark:hover:border-[#52B788]'
@@ -1703,14 +1703,14 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 <p className="text-xs font-semibold text-foreground/80 dark:text-stone-300">
                   {csvFile ? `Selected: ${csvFile.name}` : 'Drag & drop your investor CSV file here, or browse'}
                 </p>
-                <p className="text-[10px] text-muted-foreground mt-1 font-mono">
+                <p className="text-[10px] text-muted-foreground mt-1">
                   {csvFile ? `${(csvFile.size / 1024).toFixed(1)} KB` : 'Supports standard .csv file format'}
                 </p>
               </div>
 
               {/* Parse preview table */}
               {parsedInvestors.length > 0 && (
-                <div className="border border-border dark:border-stone-800 rounded-2xl overflow-hidden shadow-inner bg-stone-50/40 dark:bg-stone-800 p-3 space-y-2">
+                <div className="border border-border dark:border-stone-800 rounded-xl overflow-hidden shadow-inner bg-stone-50/40 dark:bg-stone-800 p-3 space-y-2">
                   <div className="flex justify-between items-center border-b border-stone-250 dark:border-stone-800 pb-2">
                     <h4 className="font-sans font-bold text-xs text-stone-800 dark:text-stone-200">
                       File Preview ({parsedInvestors.length} records parsed)
@@ -1727,18 +1727,18 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                       Clear File
                     </button>
                   </div>
-                  <div className="max-h-40 overflow-y-auto text-[11px] divide-y divide-stone-100 dark:divide-stone-800 font-mono">
+                  <div className="max-h-40 overflow-y-auto text-[11px] divide-y divide-stone-100 dark:divide-stone-800">
                     {parsedInvestors.slice(0, 5).map((p, i) => (
                       <div key={i} className="py-2 flex items-center justify-between text-foreground/80 dark:text-stone-400">
                         <div className="truncate pr-3">
                           <span className="font-bold text-stone-800 dark:text-stone-200 font-sans">{p.name}</span>
-                          <span className="text-[9px] font-mono text-muted-foreground ml-1.5">@{p.username}</span>
+                          <span className="text-[9px] text-muted-foreground ml-1.5">@{p.username}</span>
                         </div>
-                        <span className="font-mono text-muted-foreground shrink-0">{p.email}</span>
+                        <span className="text-muted-foreground shrink-0">{p.email}</span>
                       </div>
                     ))}
                     {parsedInvestors.length > 5 && (
-                      <div className="text-center py-1 text-[10px] font-mono text-muted-foreground">
+                      <div className="text-center py-1 text-[10px] text-muted-foreground">
                         And {parsedInvestors.length - 5} more records...
                       </div>
                     )}
@@ -1748,18 +1748,18 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
               {/* Bulk Results Overview */}
               {bulkResults && (
-                <div className="p-4 bg-emerald-50/30 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 rounded-2xl text-xs space-y-2">
+                <div className="p-4 bg-emerald-50/30 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 rounded-xl text-xs space-y-2">
                   <p className="font-bold text-emerald-800 dark:text-emerald-300">Import Session Summary:</p>
                   <div className="grid grid-cols-3 gap-2 text-center text-xs font-bold">
-                    <div className="p-2 bg-emerald-50 dark:bg-emerald-900/40 rounded-xl">
+                    <div className="p-2 bg-emerald-50 dark:bg-emerald-900/40 rounded-lg">
                       <div className="text-emerald-800 dark:text-emerald-300">{bulkResults.total}</div>
                       <div className="text-[9px] text-emerald-600 dark:text-emerald-400">Processed</div>
                     </div>
-                    <div className="p-2 bg-emerald-100 dark:bg-emerald-850 rounded-xl">
+                    <div className="p-2 bg-emerald-100 dark:bg-emerald-850 rounded-lg">
                       <div className="text-emerald-800 dark:text-emerald-200">{bulkResults.successCount}</div>
                       <div className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold">Imported</div>
                     </div>
-                    <div className="p-2 bg-rose-50 dark:bg-rose-950/30 rounded-xl">
+                    <div className="p-2 bg-rose-50 dark:bg-rose-950/30 rounded-lg">
                       <div className="text-rose-800 dark:text-rose-400">{bulkResults.failCount}</div>
                       <div className="text-[9px] text-rose-500 dark:text-rose-400 font-bold">Failed</div>
                     </div>
@@ -1770,7 +1770,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                       <p className="font-bold text-rose-700 dark:text-rose-400">Errors encountered:</p>
                       <div className="max-h-24 overflow-y-auto p-2 bg-rose-50/50 dark:bg-rose-950/20 rounded-lg border border-rose-100 dark:border-rose-900 divide-y divide-rose-100/55">
                         {bulkResults.errors.map((err, i) => (
-                          <p key={i} className="py-1 text-rose-800 dark:text-rose-300 font-mono">
+                          <p key={i} className="py-1 text-rose-800 dark:text-rose-300">
                             Line {err.row}: {err.error}
                           </p>
                         ))}
@@ -1785,7 +1785,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
               <button
                 type="button"
                 onClick={() => setIsImportModalOpen(false)}
-                className="px-4 py-2 border border-border dark:border-stone-700 rounded-xl text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
+                className="px-4 py-2 border border-border dark:border-stone-700 rounded-lg text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
               >
                 Close
               </button>
@@ -1793,7 +1793,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 type="button"
                 disabled={bulkUploading || parsedInvestors.length === 0}
                 onClick={handleBulkUploadInvestors}
-                className="px-4 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-white disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-white disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
               >
                 {bulkUploading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>Import Profiles</span>
@@ -1806,14 +1806,14 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       {/* Floating Bulk Actions Bar */}
       {selectedUserIds.length > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-full max-w-3xl px-4 animate-slide-up">
-          <div className="bg-[#1B4332] dark:bg-stone-900 text-white rounded-3xl shadow-premium border border-[#52B788]/35 p-4.5 flex flex-col md:flex-row items-center justify-between gap-4.5 backdrop-blur-md bg-opacity-95 dark:bg-opacity-95">
+          <div className="bg-[#1B4332] dark:bg-stone-900 text-white rounded-2xl shadow-xs border border-[#52B788]/35 p-4.5 flex flex-col md:flex-row items-center justify-between gap-4.5 backdrop-blur-md bg-opacity-95 dark:bg-opacity-95">
             <div className="flex items-center gap-3">
-              <div className="h-9 w-9 bg-[#52B788]/20 text-[#52B788] rounded-xl flex items-center justify-center font-bold text-xs font-mono">
+              <div className="h-9 w-9 bg-[#52B788]/20 text-[#52B788] rounded-lg flex items-center justify-center font-bold text-xs">
                 {selectedUserIds.length}
               </div>
               <div>
                 <p className="text-xs font-bold leading-none">Batch Actions Active</p>
-                <p className="text-[10px] text-emerald-300/80 mt-1 font-mono">{selectedUserIds.length} selected investors</p>
+                <p className="text-[10px] text-emerald-300/80 mt-1">{selectedUserIds.length} selected investors</p>
               </div>
             </div>
 
@@ -1827,7 +1827,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   });
                   setIsBulkMessageModalOpen(true);
                 }}
-                className="flex items-center gap-1.5 px-3 py-2 bg-[#52B788] hover:bg-[#40916C] text-primary hover:text-white rounded-xl text-xs font-bold transition duration-200 cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-2 bg-[#52B788] hover:bg-[#40916C] text-brand-secondary hover:text-white rounded-lg text-xs font-bold transition duration-200 cursor-pointer"
                 title="Broadcast notification to selected investors"
               >
                 <Mail className="h-3.5 w-3.5" />
@@ -1842,7 +1842,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                       handleBulkAction('send-login-details');
                     }
                   }}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-amber-500 hover:bg-amber-600 text-primary rounded-xl text-xs font-bold transition duration-200 cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-2 bg-amber-500 hover:bg-amber-600 text-brand-secondary rounded-lg text-xs font-bold transition duration-200 cursor-pointer"
                   title="Email new temporary passwords to the selected users"
                 >
                   <KeyRound className="h-3.5 w-3.5" />
@@ -1857,7 +1857,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                     handleBulkAction('disable-account');
                   }
                 }}
-                className="flex items-center gap-1.5 px-3 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white rounded-xl text-xs font-bold transition duration-200 cursor-pointer border border-stone-700"
+                className="flex items-center gap-1.5 px-3 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white rounded-lg text-xs font-bold transition duration-200 cursor-pointer border border-stone-700"
                 title="Disable selected investor accounts"
               >
                 <ToggleLeft className="h-4 w-4 text-muted-foreground" />
@@ -1869,7 +1869,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 onClick={() => {
                   handleBulkAction('enable-account');
                 }}
-                className="flex items-center gap-1.5 px-3 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-[#52B788] hover:text-[#74C69D] rounded-xl text-xs font-bold transition duration-200 cursor-pointer border border-[#52B788]/20"
+                className="flex items-center gap-1.5 px-3 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-[#52B788] hover:text-[#74C69D] rounded-lg text-xs font-bold transition duration-200 cursor-pointer border border-[#52B788]/20"
                 title="Enable selected investor accounts"
               >
                 <ToggleRight className="h-4 w-4 text-emerald-400" />
@@ -1890,7 +1890,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                       e.target.value = ''; // Reset select dropdown
                     }
                   }}
-                  className="bg-[#2D6A4F] dark:bg-stone-800 hover:bg-emerald-800 border border-[#52B788]/20 text-white rounded-xl text-xs font-bold px-3 py-2 outline-none cursor-pointer transition duration-200"
+                  className="bg-[#2D6A4F] dark:bg-stone-800 hover:bg-emerald-800 border border-[#52B788]/20 text-white rounded-lg text-xs font-bold px-3 py-2 outline-none cursor-pointer transition duration-200"
                   defaultValue=""
                 >
                   <option value="" disabled>Update Role</option>
@@ -1903,7 +1903,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
               {/* Clear selection */}
               <button
                 onClick={() => setSelectedUserIds([])}
-                className="text-xs text-emerald-300 hover:text-white px-2 py-1 font-mono cursor-pointer transition duration-200"
+                className="text-xs text-emerald-300 hover:text-white px-2 py-1 cursor-pointer transition duration-200"
               >
                 Clear
               </button>
@@ -1915,13 +1915,13 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       {/* Bulk Notification Modal */}
       {isBulkMessageModalOpen && (
         <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-card dark:bg-stone-900 rounded-3xl border border-border dark:border-stone-800 max-w-lg w-full shadow-premium p-6 overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 max-w-lg w-full shadow-xs p-6 overflow-hidden flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between pb-4 border-b border-border dark:border-stone-800 shrink-0">
               <div className="flex items-center gap-2">
                 <Mail className="h-5 w-5 text-[#2D6A4F] dark:text-[#52B788]" />
                 <div>
-                  <h3 className="font-serif font-extrabold text-sm text-primary dark:text-[#52B788]">Send Bulk Notification</h3>
-                  <p className="text-[10px] text-muted-foreground font-mono mt-0.5">Recipient Group: {selectedUserIds.length} investors</p>
+                  <h3 className="font-extrabold text-sm text-brand-secondary dark:text-[#52B788]">Send Bulk Notification</h3>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">Recipient Group: {selectedUserIds.length} investors</p>
                 </div>
               </div>
               <button 
@@ -1943,7 +1943,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   value={bulkMessageForm.subject}
                   onChange={(e) => setBulkMessageForm(prev => ({ ...prev, subject: e.target.value }))}
                   placeholder="e.g. Q3 Farm Estate Yield Distribution Update"
-                  className="w-full px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl text-xs focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
                 />
               </div>
 
@@ -1957,7 +1957,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   value={bulkMessageForm.body}
                   onChange={(e) => setBulkMessageForm(prev => ({ ...prev, body: e.target.value }))}
                   placeholder="Write the broadcast message content here..."
-                  className="w-full px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-xl text-xs focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-sans"
+                  className="w-full px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-sans"
                 />
               </div>
 
@@ -1976,7 +1976,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   onDragLeave={handleBulkDragLeave}
                   onDrop={handleBulkDrop}
                   onClick={() => document.getElementById('bulk-msg-attachment-input')?.click()}
-                  className={`border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition-all duration-300 ${
+                  className={`border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-all duration-300 ${
                     isBulkDragging
                       ? 'border-[#2D6A4F] bg-emerald-50/20 dark:border-[#52B788] dark:bg-stone-800/40'
                       : 'border-border hover:border-[#2D6A4F] bg-muted/40 hover:bg-stone-50/50 dark:border-stone-700 dark:bg-stone-800 dark:hover:border-[#52B788]'
@@ -1995,16 +1995,16 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   <p className="text-[11px] font-semibold text-foreground/80 dark:text-stone-300">
                     {bulkMessageAttachment ? `Selected: ${bulkMessageAttachment.name}` : 'Drag & drop any PDF, image or spreadsheet here, or click to browse'}
                   </p>
-                  <p className="text-[9px] text-muted-foreground mt-0.5 font-mono">
+                  <p className="text-[9px] text-muted-foreground mt-0.5">
                     {bulkMessageAttachment ? `${(bulkMessageAttachment.size / 1024).toFixed(1)} KB` : 'Supports images, documents and media up to 50MB'}
                   </p>
                 </div>
 
                 {bulkMessageAttachmentPreview && (
-                  <div className="mt-3 p-3 bg-muted/50 dark:bg-stone-800 rounded-xl border border-stone-200/50 dark:border-stone-800 flex items-center justify-between">
+                  <div className="mt-3 p-3 bg-muted/50 dark:bg-stone-800 rounded-lg border border-stone-200/50 dark:border-stone-800 flex items-center justify-between">
                     <div className="flex items-center gap-2 overflow-hidden">
                       <FileText className="h-4 w-4 text-[#2D6A4F] shrink-0" />
-                      <span className="text-[11px] font-mono text-foreground/80 dark:text-stone-300 truncate">{bulkMessageAttachment?.name}</span>
+                      <span className="text-[11px] text-foreground/80 dark:text-stone-300 truncate">{bulkMessageAttachment?.name}</span>
                     </div>
                     <button
                       type="button"
@@ -2024,14 +2024,14 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 <button
                   type="button"
                   onClick={() => setIsBulkMessageModalOpen(false)}
-                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-xl text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
+                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-lg text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={bulkMessageLoading || selectedUserIds.length === 0}
-                  className="px-4 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-white disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-white disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
                 >
                   {bulkMessageLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   <span>Broadcast Email</span>
@@ -2044,14 +2044,14 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
       {/* Recent Action Undo Toast */}
       {recentActionToast && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-sm w-full bg-card dark:bg-stone-900 border border-emerald-200 dark:border-stone-800 rounded-3xl shadow-2xl p-5 animate-slide-up transition-all duration-300">
+        <div className="fixed bottom-6 right-6 z-50 max-w-sm w-full bg-card dark:bg-stone-900 border border-emerald-200 dark:border-stone-800 rounded-2xl shadow-2xl p-5 animate-slide-up transition-all duration-300">
           <div className="flex items-start gap-3.5">
-            <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 rounded-2xl shrink-0">
+            <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 rounded-xl shrink-0">
               <RotateCcw className="h-4 w-4 animate-pulse" />
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between">
-                <span className="text-[9px] font-extrabold font-mono tracking-widest text-emerald-700 dark:text-emerald-400 uppercase">
+                <span className="text-[9px] font-extrabold tracking-widest text-emerald-700 dark:text-emerald-400 uppercase">
                   Recent Bulk Action
                 </span>
                 <button
@@ -2073,7 +2073,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 <button
                   onClick={handleUndoBulkAction}
                   disabled={undoLoading}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] dark:bg-stone-800 dark:hover:bg-stone-750 text-white dark:text-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-xs font-extrabold transition-all duration-200 cursor-pointer shadow-md active:scale-98"
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] dark:bg-stone-800 dark:hover:bg-stone-750 text-white dark:text-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-xs font-extrabold transition-all duration-200 cursor-pointer shadow-md active:scale-98"
                 >
                   {undoLoading ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />

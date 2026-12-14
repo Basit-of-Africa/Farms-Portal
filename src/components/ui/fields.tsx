@@ -39,7 +39,7 @@ export function Field({
 export function SavedNotice({ message }: { message?: string | null }) {
   if (!message) return null;
   return (
-    <div role="status" className="flex items-start gap-2 rounded-lg border border-success/30 bg-secondary px-3 py-2.5 text-sm text-foreground">
+    <div role="status" className="flex items-start gap-2 rounded-lg border border-success/30 bg-brand-primary px-3 py-2.5 text-sm text-foreground">
       <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-success" aria-hidden="true" />
       <span>{message}</span>
     </div>
@@ -70,7 +70,7 @@ export function FormActions({
       <button
         type="submit"
         disabled={busy || disabled}
-        className="h-11 px-5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
+        className="h-11 px-5 rounded-lg bg-brand-solid text-white text-sm font-semibold hover:opacity-90 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
       >
         {busy ? busyLabel || 'Saving…' : submitLabel}
       </button>

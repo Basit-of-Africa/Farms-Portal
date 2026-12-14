@@ -100,7 +100,7 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
 
   const columns = useMemo<ColumnDef<PreviewRow>[]>(
     () => [
-      { accessorKey: 'row', header: 'Line', cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as number}</span> },
+      { accessorKey: 'row', header: 'Line', cell: ({ getValue }) => <span className="text-xs">{getValue() as number}</span> },
       {
         accessorKey: 'status',
         header: 'Status',
@@ -192,7 +192,7 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
           )}
 
           {result && (
-            <div className="p-4 rounded-2xl bg-accent text-accent-foreground text-sm space-y-1">
+            <div className="p-4 rounded-xl bg-accent text-accent-foreground text-sm space-y-1">
               <p className="font-semibold flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4" /> Added {result.successCount} holding(s){result.amountsUpdated ? ` and filled in ${result.amountsUpdated} amount(s)` : ''}.
               </p>
@@ -225,7 +225,7 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
                   ['New accounts', preview.usersCreatedCount],
                   ['New farms', preview.farmsCreatedCount]
                 ].map(([label, value]) => (
-                  <div key={label as string} className="p-3 rounded-2xl bg-muted">
+                  <div key={label as string} className="p-3 rounded-xl bg-muted">
                     <div className="text-xs text-muted-foreground">{label}</div>
                     <div className="font-bold text-base">{value}</div>
                   </div>
