@@ -146,17 +146,17 @@ export default function CommentsSection({
 
     return (
       <div key={comment.id} className={`group/comment ${paddingLeftClass}`} id={`comment-node-${comment.id}`}>
-        <div className="bg-muted/40 hover:bg-muted/70 p-3 rounded-xl border border-border transition-colors duration-150">
+        <div className="bg-muted/40 hover:bg-muted/70 p-3 rounded-lg border border-border transition-colors duration-150">
           <div className="flex items-start justify-between gap-2.5">
             <div className="flex items-center gap-2">
-              <div className="h-6 w-6 rounded-full bg-[#1B4332] text-white text-xs font-mono font-extrabold flex items-center justify-center shrink-0 shadow-sm">
+              <div className="h-6 w-6 rounded-full bg-[#1B4332] text-white text-xs font-extrabold flex items-center justify-center shrink-0 shadow-sm">
                 {getInitials(comment.userName)}
               </div>
               <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2">
                 <span className="text-sm font-bold text-foreground">{comment.userName}</span>
                 <div className="flex items-center gap-1.5">
                   {renderRoleBadge(comment.userRole)}
-                  <span className="text-xs text-muted-foreground font-mono">
+                  <span className="text-xs text-muted-foreground">
                     {new Date(comment.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' })} at{' '}
                     {new Date(comment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
@@ -181,7 +181,7 @@ export default function CommentsSection({
             {comment.content}
           </p>
 
-          <div className="flex items-center gap-3 mt-2 pl-1 text-xs font-mono font-bold text-primary/80">
+          <div className="flex items-center gap-3 mt-2 pl-1 text-xs font-bold text-brand-secondary/80">
             <button
               type="button"
               onClick={() => {
@@ -193,7 +193,7 @@ export default function CommentsSection({
                   setReplyText('');
                 }
               }}
-              className="flex items-center gap-1 hover:text-primary hover:underline transition cursor-pointer"
+              className="flex items-center gap-1 hover:text-brand-secondary hover:underline transition cursor-pointer"
             >
               <CornerDownRight className="h-3.5 w-3.5 shrink-0" />
               <span>{isReplying ? 'Cancel' : 'Reply'}</span>
@@ -209,7 +209,7 @@ export default function CommentsSection({
                 e.preventDefault();
                 handlePostComment(replyText, comment.id);
               }}
-              className="flex items-end gap-2 bg-muted/30 border border-[#2D6A4F]/20 p-2 rounded-xl"
+              className="flex items-end gap-2 bg-muted/30 border border-[#2D6A4F]/20 p-2 rounded-lg"
             >
               <div className="flex-1">
                 <textarea
@@ -230,7 +230,7 @@ export default function CommentsSection({
                 <button
                   type="submit"
                   disabled={loading || !replyText.trim()}
-                  className="bg-primary hover:bg-primary/90 text-primary-foreground p-2 rounded-lg transition cursor-pointer disabled:opacity-40 shadow-sm"
+                  className="bg-brand-solid hover:bg-brand-solid/90 text-white p-2 rounded-lg transition cursor-pointer disabled:opacity-40 shadow-sm"
                   title="Send reply" aria-label="Send reply"
                 >
                   <Send className="h-4 w-4" />
@@ -263,13 +263,13 @@ export default function CommentsSection({
 
   return (
     <div className="mt-4 pt-3.5 border-t border-border space-y-4">
-      <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-muted-foreground uppercase tracking-wider pl-1">
-        <MessageSquare className="h-3.5 w-3.5 text-primary/80 shrink-0" />
+      <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider pl-1">
+        <MessageSquare className="h-3.5 w-3.5 text-brand-secondary/80 shrink-0" />
         <span>Comments ({comments.length})</span>
       </div>
 
       {error && (
-        <div className="p-2.5 bg-red-50 text-red-700 border border-red-100 rounded-xl text-xs font-mono">
+        <div className="p-2.5 bg-red-50 text-red-700 border border-red-100 rounded-lg text-xs">
           {error}
         </div>
       )}
@@ -291,7 +291,7 @@ export default function CommentsSection({
           e.preventDefault();
           handlePostComment(rootCommentText, null);
         }}
-        className="flex items-end gap-2 bg-gray-50/50 border border-border p-2 rounded-xl"
+        className="flex items-end gap-2 bg-gray-50/50 border border-border p-2 rounded-lg"
       >
         <div className="flex-1">
           <textarea
@@ -311,7 +311,7 @@ export default function CommentsSection({
         <button
           type="submit"
           disabled={loading || !rootCommentText.trim()}
-          className="bg-primary hover:bg-primary/90 text-primary-foreground p-2.5 rounded-lg transition cursor-pointer disabled:opacity-40 shrink-0 flex items-center justify-center shadow-sm"
+          className="bg-brand-solid hover:bg-brand-solid/90 text-white p-2.5 rounded-lg transition cursor-pointer disabled:opacity-40 shrink-0 flex items-center justify-center shadow-sm"
           title="Send comment" aria-label="Send comment"
         >
           <Send className="h-4 w-4" />

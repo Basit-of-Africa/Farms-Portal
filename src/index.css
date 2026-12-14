@@ -1,187 +1,109 @@
-/* Fonts are self-hosted (no visitor data is sent to Google Fonts) */
-@import "@fontsource/montserrat/300.css";
-@import "@fontsource/montserrat/400.css";
-@import "@fontsource/montserrat/500.css";
-@import "@fontsource/montserrat/600.css";
-@import "@fontsource/montserrat/700.css";
-@import "@fontsource/montserrat/800.css";
-@import "@fontsource/montserrat/900.css";
-@import "@fontsource/jetbrains-mono/400.css";
-@import "@fontsource/jetbrains-mono/500.css";
-@import "@fontsource/jetbrains-mono/600.css";
-@import "@fontsource/jetbrains-mono/700.css";
+/* Fonts are self-hosted (no visitor data is sent to a font service) */
+@import "@fontsource-variable/inter";
 @import "tailwindcss";
+@import "./styles/theme.css";
 
-@variant dark (&:where(.dark, .dark *));
+@plugin "tailwindcss-react-aria-components";
+@plugin "tailwindcss-animate";
+
+@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant label (& [data-label]);
+@custom-variant focus-input-within (&:has(input:focus));
+
+:root {
+  /* Used by --font-body in theme.css */
+  --font-inter: "Inter Variable";
+}
 
 /*
- * Design tokens (shadcn/ui convention). Components use semantic colours such as
- * bg-primary, text-muted-foreground and border-border, so the brand and dark
- * mode are defined once, here.
+ * The app is styled with Untitled UI's tokens (src/styles/theme.css):
+ * bg-primary, text-secondary, border-secondary, bg-brand-solid and so on.
+ *
+ * Older screens use shadcn-style names (bg-card, text-foreground,
+ * text-muted-foreground, border-border, ...). These are mapped onto the
+ * Untitled UI tokens here, so every screen shares one palette and dark mode.
  */
-:root {
-  --background: #fbf9f4;
-  --foreground: #1f2d26;
-  --card: #ffffff;
-  --card-foreground: #1f2d26;
-  --popover: #ffffff;
-  --popover-foreground: #1f2d26;
-  --primary: #1b4332;
-  --primary-foreground: #ffffff;
-  --secondary: #eef4ef;
-  --secondary-foreground: #1b4332;
-  --muted: #f3f1ea;
-  --muted-foreground: #5b6b62;
-  --accent: #d8f3dc;
-  --accent-foreground: #1b4332;
-  --brand: #52b788;
-  --gold: #d4a017;
-  --destructive: #c0392b;
-  --destructive-foreground: #ffffff;
-  --success: #2d6a4f;
-  --warning: #9a6b00;
-  --border: #e4e2da;
-  --input: #d9d6cc;
-  --ring: #2d6a4f;
-}
-
-.dark {
-  --background: #0c0a09;
-  --foreground: #e7e5e4;
-  --card: #1c1917;
-  --card-foreground: #e7e5e4;
-  --popover: #1c1917;
-  --popover-foreground: #e7e5e4;
-  --primary: #52b788;
-  --primary-foreground: #0a2619;
-  --secondary: #292524;
-  --secondary-foreground: #e7e5e4;
-  --muted: #292524;
-  --muted-foreground: #a8a29e;
-  --accent: #1b4332;
-  --accent-foreground: #d8f3dc;
-  --destructive: #ef5350;
-  --destructive-foreground: #ffffff;
-  --success: #74c69d;
-  --warning: #f2c14e;
-  --border: #33302d;
-  --input: #44403c;
-  --ring: #74c69d;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-brand: var(--brand);
-  --color-gold: var(--gold);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
+  --font-sans: var(--font-body);
+  --font-serif: var(--font-body);
+
+  --color-background: var(--color-bg-secondary);
+  --color-foreground: var(--color-text-primary);
+  --color-card: var(--color-bg-primary);
+  --color-card-foreground: var(--color-text-primary);
+  --color-popover: var(--color-bg-primary);
+  --color-popover-foreground: var(--color-text-primary);
+  --color-muted: var(--color-bg-secondary);
+  --color-muted-foreground: var(--color-text-tertiary);
+  --color-accent: var(--color-bg-brand-primary);
+  --color-accent-foreground: var(--color-text-brand-secondary);
+  --color-destructive: var(--color-error-600);
+  --color-destructive-foreground: var(--color-white);
+  --color-success: var(--color-success-600);
+  --color-warning: var(--color-warning-600);
+  --color-border: var(--color-border-secondary);
+  --color-input: var(--color-border-primary);
+  --color-ring: var(--color-brand-500);
 }
 
-@theme {
-  --font-sans: "Montserrat", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Montserrat", ui-serif, Georgia, serif;
-  --font-mono: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+@utility scrollbar-hide {
+  &::-webkit-scrollbar {
+    display: none;
+    -webkit-appearance: none;
+  }
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
 
-  --shadow-premium: 0 10px 30px -5px rgba(27, 67, 50, 0.08), 0 4px 12px -2px rgba(27, 67, 50, 0.03);
-  --shadow-premium-hover: 0 20px 40px -10px rgba(27, 67, 50, 0.14), 0 8px 16px -4px rgba(27, 67, 50, 0.05);
-
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
-  --radius-2xl: 12px;
-  --radius-3xl: 16px;
+@utility transition-inherit-all {
+  transition-property: inherit;
+  transition-duration: inherit;
+  transition-timing-function: inherit;
 }
 
 @layer base {
-  *, *::before, *::after {
-    font-family: "Montserrat", sans-serif !important;
-  }
-
   /* Default border colour for elements that use "border" without a colour */
   *, ::after, ::before {
-    border-color: var(--border);
+    border-color: var(--color-border-secondary);
+  }
+
+  html,
+  body {
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-variant-ligatures: contextual;
+    font-kerning: normal;
   }
 
   body {
-    @apply font-sans bg-[#FBF9F4] dark:bg-stone-950 text-[#2c3e35] dark:text-stone-200 antialiased transition-colors duration-300;
-    font-size: 15.5px !important;
-    line-height: 1.6 !important;
+    background-color: var(--color-bg-secondary);
+    color: var(--color-text-primary);
   }
 }
 
-/* Ensure minimum font sizes and increased line heights for maximum text readability */
-@layer utilities {
-  .text-\[9px\], 
-  .text-\[9\.5px\], 
-  .text-\[10px\], 
-  .text-\[11px\] {
-    font-size: 12.5px !important; /* Uplift microscopic labels so they are instantly legible */
-    letter-spacing: 0.03em !important;
-    line-height: 1.4 !important;
-  }
-  
-  .text-xs {
-    font-size: 13.5px !important; /* Scale tiny text from 12px to 13.5px */
-    line-height: 1.45 !important;
-  }
-  
-  .text-sm {
-    font-size: 14.5px !important; /* Scale regular small text from 14px to 14.5px */
-    line-height: 1.5 !important;
-  }
+/* Hide default arrows from number inputs. */
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
 }
 
-/* Custom premium styles */
+/* Hide the default outline on chart elements. */
+.recharts-surface,
+.recharts-surface g,
+.recharts-surface path {
+  outline: none;
+}
+
 @keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.25s ease-out forwards;
 }
-
-/* Custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #2D6A4F33;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #2D6A4F66;
-}
-

@@ -131,7 +131,7 @@ export default function FarmDetail({ user, token, farmId, onBack, onSelectInvest
   const plotColumns = useMemo<ColumnDef<FarmPlot>[]>(() => {
     const holdings = data?.investorHoldings || [];
     const cols: ColumnDef<FarmPlot>[] = [
-      { accessorKey: 'plotNumber', header: 'Farm no.', cell: ({ getValue }) => <span className="font-mono text-xs whitespace-nowrap">{plotLabel(getValue() as string)}</span> },
+      { accessorKey: 'plotNumber', header: 'Farm no.', cell: ({ getValue }) => <span className="text-xs whitespace-nowrap">{plotLabel(getValue() as string)}</span> },
       { id: 'size', header: 'Size of farm', accessorFn: p => Number(p.sizeHectares) || 0, cell: ({ row }) => <span className="whitespace-nowrap">{sizeText(row.original.sizeHectares, row.original.sizeUnit)}</span> },
       { accessorKey: 'cropType', header: 'Crop' },
       {
@@ -155,7 +155,7 @@ export default function FarmDetail({ user, token, farmId, onBack, onSelectInvest
             <div className="flex flex-wrap gap-x-2">
               {ph.map((h: any, i: number) =>
                 isAdmin && onSelectInvestor && h.investorId ? (
-                  <button key={i} type="button" onClick={() => onSelectInvestor(h.investorId)} className="font-semibold text-primary hover:underline cursor-pointer">
+                  <button key={i} type="button" onClick={() => onSelectInvestor(h.investorId)} className="font-semibold text-brand-secondary hover:underline cursor-pointer">
                     {h.investorName || 'Investor'}
                   </button>
                 ) : (
@@ -214,7 +214,7 @@ export default function FarmDetail({ user, token, farmId, onBack, onSelectInvest
         cell: ({ row }) => (
           <div className="flex flex-wrap gap-1">
             {(row.original.plotNumbers || []).map((pn: string) => (
-              <Badge key={pn} variant="outline" className="font-mono">{pn}</Badge>
+              <Badge key={pn} variant="outline" className="">{pn}</Badge>
             ))}
           </div>
         )
@@ -230,7 +230,7 @@ export default function FarmDetail({ user, token, farmId, onBack, onSelectInvest
   if (loading) {
     return (
       <div className="flex items-center justify-center p-12 min-h-[400px]" role="status" aria-label="Loading estate">
-        <div className="animate-spin rounded-full h-10 w-10 border-4 border-primary border-t-transparent" />
+        <div className="animate-spin rounded-full h-10 w-10 border-4 border-brand border-t-transparent" />
       </div>
     );
   }
@@ -278,7 +278,7 @@ export default function FarmDetail({ user, token, farmId, onBack, onSelectInvest
           <div className="absolute inset-0 bg-gradient-to-t from-[#0F291E] via-[#1B4332]/40 to-transparent" />
           <div className="absolute bottom-5 left-6 right-6 text-white">
             {farm.dateEstablished && (
-              <Badge className="bg-gold text-[#1f2d26]">Since {new Date(farm.dateEstablished).toLocaleDateString(undefined, { year: 'numeric', month: 'short' })}</Badge>
+              <Badge className="bg-warning-500 text-[#1f2d26]">Since {new Date(farm.dateEstablished).toLocaleDateString(undefined, { year: 'numeric', month: 'short' })}</Badge>
             )}
             <h1 className="font-bold text-2xl md:text-3xl mt-2">{farm.name}</h1>
             <p className="flex items-center gap-1.5 text-sm mt-1 text-white/85">
@@ -378,7 +378,7 @@ export default function FarmDetail({ user, token, farmId, onBack, onSelectInvest
                 {up.photos && up.photos.length > 0 && (
                   <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
                     {up.photos.map(p => (
-                      <figure key={p.id} className="overflow-hidden rounded-xl border border-border bg-muted">
+                      <figure key={p.id} className="overflow-hidden rounded-lg border border-border bg-muted">
                         <img src={p.image} alt={p.caption || `Photo from ${up.title}`} className="w-full h-36 object-cover" loading="lazy" referrerPolicy="no-referrer" />
                         {p.caption && <figcaption className="p-2 text-xs text-muted-foreground truncate">{p.caption}</figcaption>}
                       </figure>
@@ -407,7 +407,7 @@ export default function FarmDetail({ user, token, farmId, onBack, onSelectInvest
                 <Card key={doc.id} className="p-5 flex flex-col gap-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
-                      <div className="p-2.5 rounded-xl bg-muted text-muted-foreground shrink-0">
+                      <div className="p-2.5 rounded-lg bg-muted text-muted-foreground shrink-0">
                         <FileText className="h-5 w-5" aria-hidden="true" />
                       </div>
                       <div className="min-w-0">
@@ -567,12 +567,12 @@ function FarmMapNotes({
               setText('');
               setSelected(null);
             }}
-            className={`relative h-[420px] w-full rounded-2xl overflow-hidden border border-border bg-gradient-to-br from-emerald-50 to-amber-50/40 dark:from-emerald-950/40 dark:to-stone-900 select-none ${canPin ? 'cursor-crosshair' : ''}`}
+            className={`relative h-[420px] w-full rounded-xl overflow-hidden border border-border bg-gradient-to-br from-emerald-50 to-amber-50/40 dark:from-emerald-950/40 dark:to-stone-900 select-none ${canPin ? 'cursor-crosshair' : ''}`}
           >
             <div className="absolute inset-0 p-6 grid grid-cols-2 sm:grid-cols-3 gap-3 pointer-events-none">
               {plots.map(plot => (
-                <div key={plot.id} className={`rounded-xl border border-dashed p-3 flex flex-col justify-between ${PLOT_FILL[plot.status] || PLOT_FILL[PlotStatus.DORMANT]}`}>
-                  <span className="text-xs font-mono font-semibold">{plot.plotNumber}</span>
+                <div key={plot.id} className={`rounded-lg border border-dashed p-3 flex flex-col justify-between ${PLOT_FILL[plot.status] || PLOT_FILL[PlotStatus.DORMANT]}`}>
+                  <span className="text-xs font-semibold">{plot.plotNumber}</span>
                   <span className="text-xs">
                     {plot.cropType} · {sizeText(plot.sizeHectares, plot.sizeUnit)}
                   </span>
@@ -593,21 +593,21 @@ function FarmMapNotes({
                 }}
                 aria-label={`Note by ${note.authorName}: ${note.note}`}
               >
-                <span className={`flex p-1.5 rounded-full shadow border transition ${focusedId === note.id ? 'bg-gold border-gold text-[#1f2d26] scale-125' : 'bg-card border-border text-primary hover:scale-110'}`}>
+                <span className={`flex p-1.5 rounded-full shadow border transition ${focusedId === note.id ? 'bg-warning-500 border-warning-500 text-[#1f2d26] scale-125' : 'bg-card border-border text-brand-secondary hover:scale-110'}`}>
                   <MapPin className="h-4 w-4 fill-current" />
                 </span>
               </button>
             ))}
 
             {draft && (
-              <span className="absolute z-30 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full border-2 border-gold bg-gold/20 flex items-center justify-center pointer-events-none" style={{ left: `${draft.x}%`, top: `${draft.y}%` }}>
-                <Plus className="h-4 w-4 text-gold" />
+              <span className="absolute z-30 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full border-2 border-warning-500 bg-warning-500/20 flex items-center justify-center pointer-events-none" style={{ left: `${draft.x}%`, top: `${draft.y}%` }}>
+                <Plus className="h-4 w-4 text-warning-500" />
               </span>
             )}
 
             {selected && (
               <div
-                className="map-pin-tooltip absolute z-40 w-72 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl border border-border bg-popover p-4 shadow-xl flex flex-col gap-2"
+                className="map-pin-tooltip absolute z-40 w-72 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-xl border border-border bg-popover p-4 shadow-xl flex flex-col gap-2"
                 style={{ left: `${Math.min(Math.max(selected.x, 20), 80)}%`, top: selected.y > 60 ? `${selected.y - 30}%` : `${selected.y + 4}%` }}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -631,7 +631,7 @@ function FarmMapNotes({
             )}
 
             {draft && (
-              <form onSubmit={save} className="absolute bottom-3 left-3 right-3 z-40 rounded-2xl border border-border bg-popover p-4 shadow-xl flex flex-col sm:flex-row sm:items-end gap-3">
+              <form onSubmit={save} className="absolute bottom-3 left-3 right-3 z-40 rounded-xl border border-border bg-popover p-4 shadow-xl flex flex-col sm:flex-row sm:items-end gap-3">
                 <div className="flex-1 flex flex-col gap-1.5">
                   <Label htmlFor="pin-note">New note</Label>
                   <Textarea id="pin-note" autoFocus rows={2} required placeholder="e.g. Irrigation line repaired here on Monday" value={text} onChange={e => setText(e.target.value)} />
@@ -661,7 +661,7 @@ function FarmMapNotes({
         </CardHeader>
         <CardContent>
           {notes.length === 0 ? (
-            <div className="flex flex-col items-center justify-center text-center p-6 border border-dashed border-border rounded-2xl text-sm text-muted-foreground">
+            <div className="flex flex-col items-center justify-center text-center p-6 border border-dashed border-border rounded-xl text-sm text-muted-foreground">
               <MapPin className="h-8 w-8 mb-2 opacity-40" aria-hidden="true" />
               No notes yet.
             </div>
@@ -680,7 +680,7 @@ function FarmMapNotes({
                       setDraft(null);
                       document.getElementById('farm-estate-map-canvas')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                     }}
-                    className="w-full text-left rounded-2xl border border-border p-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    className="w-full text-left rounded-xl border border-border p-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                   >
                     <p className="text-sm line-clamp-2">{note.note}</p>
                     <p className="mt-2 text-xs text-muted-foreground">

@@ -235,20 +235,20 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
     <div id="email-outbox-stage" className="space-y-8 animate-fade-in">
       
       {/* Tab Switcher & Title */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-6 rounded-2xl border border-border shadow-sm">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-6 rounded-xl border border-border shadow-sm">
         <div>
           <h1 className="font-sans font-bold text-2xl text-foreground tracking-tight flex items-center gap-2">
             <span>Messages</span>
           </h1>
-          <p className="text-xs text-muted-foreground font-mono mt-0.5">Emails sent by the portal, and messages to many investors at once</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Emails sent by the portal, and messages to many investors at once</p>
         </div>
 
-        <div className="flex items-center gap-2 border border-border bg-muted/40 p-1 rounded-xl">
+        <div className="flex items-center gap-2 border border-border bg-muted/40 p-1 rounded-lg">
           <button
             onClick={() => setActiveTab('logs')}
             className={`px-4 py-2 text-xs font-bold rounded-lg cursor-pointer transition duration-150 flex items-center gap-1.5 ${
               activeTab === 'logs'
-                ? 'bg-card text-primary shadow-sm border border-gray-200/50'
+                ? 'bg-card text-brand-secondary shadow-sm border border-gray-200/50'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -259,7 +259,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
             onClick={() => setActiveTab('broadcast')}
             className={`px-4 py-2 text-xs font-bold rounded-lg cursor-pointer transition duration-150 flex items-center gap-1.5 ${
               activeTab === 'broadcast'
-                ? 'bg-card text-primary shadow-sm border border-gray-200/50'
+                ? 'bg-card text-brand-secondary shadow-sm border border-gray-200/50'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -270,31 +270,31 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
       </div>
 
       {activeTab === 'broadcast' ? (
-        <div className="bg-card rounded-2xl border border-border shadow-sm p-6 space-y-6 animate-fade-in">
+        <div className="bg-card rounded-xl border border-border shadow-sm p-6 space-y-6 animate-fade-in">
           <div className="border-b border-border pb-4">
             <h3 className="font-sans font-bold text-lg text-foreground tracking-tight flex items-center gap-2">
               <Users className="h-5 w-5 text-[#2D6A4F]" />
               <span>Compose Investor Broadcast Notification</span>
             </h3>
-            <p className="text-xs text-muted-foreground font-mono mt-0.5">Sends an email (with any attachment) and an in-portal notification to each selected investor</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Sends an email (with any attachment) and an in-portal notification to each selected investor</p>
           </div>
 
           {broadcastSuccess && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl p-4 flex items-center gap-2.5 animate-fade-in">
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-lg p-4 flex items-center gap-2.5 animate-fade-in">
               <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
               <div className="font-sans">
                 <p className="font-bold">{broadcastSuccess}</p>
-                <p className="text-[10px] text-emerald-600 mt-0.5 font-mono">Opening the sent emails log…</p>
+                <p className="text-[10px] text-emerald-600 mt-0.5">Opening the sent emails log…</p>
               </div>
             </div>
           )}
 
           {broadcastError && (
-            <div className="bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl p-4 flex items-center gap-2.5 animate-fade-in">
+            <div className="bg-red-50 border border-red-200 text-red-800 text-xs rounded-lg p-4 flex items-center gap-2.5 animate-fade-in">
               <AlertTriangle className="h-5 w-5 text-red-600 shrink-0" />
               <div className="font-sans">
                 <p className="font-bold">Broadcast Failed</p>
-                <p className="text-[10px] text-red-600 mt-0.5 font-mono">{broadcastError}</p>
+                <p className="text-[10px] text-red-600 mt-0.5">{broadcastError}</p>
               </div>
             </div>
           )}
@@ -304,10 +304,10 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
             {/* Left Column - Recipient Selector (5 cols) */}
             <div className="lg:col-span-5 flex flex-col space-y-4">
               <div className="flex justify-between items-center">
-                <label className="text-xs font-mono font-extrabold text-primary uppercase tracking-wider">
+                <label className="text-xs font-extrabold text-brand-secondary uppercase tracking-wider">
                   Select Recipient Investors
                 </label>
-                <span className="text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200/50 px-2 py-0.5 rounded-full">
+                <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200/50 px-2 py-0.5 rounded-full">
                   {selectedInvestorIds.length} Selected
                 </span>
               </div>
@@ -320,7 +320,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                   placeholder="Search by name or email..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-border rounded-xl text-xs font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring bg-muted/40"
+                  className="w-full pl-10 pr-4 py-2 border border-border rounded-lg text-xs font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring bg-muted/40"
                 />
               </div>
 
@@ -343,7 +343,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
               </div>
 
               {/* Checklist Container */}
-              <div className="border border-border rounded-xl overflow-hidden flex flex-col h-[280px] bg-muted/40">
+              <div className="border border-border rounded-lg overflow-hidden flex flex-col h-[280px] bg-muted/40">
                 {filteredInvestors.length === 0 ? (
                   <div className="flex-1 flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
                     <Users className="h-8 w-8 mb-2 text-gray-300" />
@@ -370,7 +370,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold text-foreground truncate">{investor.name}</p>
-                            <p className="text-[10px] text-muted-foreground font-mono truncate">{investor.email}</p>
+                            <p className="text-[10px] text-muted-foreground truncate">{investor.email}</p>
                           </div>
                         </div>
                       );
@@ -385,7 +385,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
               
               {/* Subject */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-mono font-extrabold text-primary uppercase tracking-wider">
+                <label className="block text-xs font-extrabold text-brand-secondary uppercase tracking-wider">
                   Broadcast Subject
                 </label>
                 <input
@@ -393,14 +393,14 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                   placeholder="e.g. Q2 Crop Yield Report & Payout Announcement"
                   value={broadcastForm.subject}
                   onChange={(e) => setBroadcastForm({ ...broadcastForm, subject: e.target.value })}
-                  className="w-full px-4 py-2.5 border border-border rounded-xl text-xs font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring"
+                  className="w-full px-4 py-2.5 border border-border rounded-lg text-xs font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring"
                   required
                 />
               </div>
 
               {/* Message Body */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-mono font-extrabold text-primary uppercase tracking-wider">
+                <label className="block text-xs font-extrabold text-brand-secondary uppercase tracking-wider">
                   Message Body (HTML Supported)
                 </label>
                 <textarea
@@ -408,7 +408,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                   rows={6}
                   value={broadcastForm.body}
                   onChange={(e) => setBroadcastForm({ ...broadcastForm, body: e.target.value })}
-                  className="w-full px-4 py-3 border border-border rounded-xl text-xs font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring leading-relaxed resize-none"
+                  className="w-full px-4 py-3 border border-border rounded-lg text-xs font-sans placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring leading-relaxed resize-none"
                   required
                 />
               </div>
@@ -420,26 +420,26 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
 
               {/* Attachment Drag & Drop */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-mono font-extrabold text-primary uppercase tracking-wider">
+                <label className="block text-xs font-extrabold text-brand-secondary uppercase tracking-wider">
                   File Attachment (Optional Image or Video)
                 </label>
                 
                 {broadcastAttachmentPreview ? (
-                  <div className="relative border border-border rounded-2xl p-3 bg-muted/50 flex items-center gap-3">
+                  <div className="relative border border-border rounded-xl p-3 bg-muted/50 flex items-center gap-3">
                     {broadcastAttachment?.type.startsWith('video/') ? (
-                      <div className="h-12 w-12 bg-card rounded-xl flex items-center justify-center text-[#2D6A4F] shrink-0 border">
+                      <div className="h-12 w-12 bg-card rounded-lg flex items-center justify-center text-[#2D6A4F] shrink-0 border">
                         <FileVideo className="h-5 w-5" />
                       </div>
                     ) : (
                       <img
                         src={broadcastAttachmentPreview}
                         alt="Attachment preview"
-                        className="h-12 w-12 object-cover rounded-xl border shrink-0 bg-card"
+                        className="h-12 w-12 object-cover rounded-lg border shrink-0 bg-card"
                       />
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-foreground truncate">{broadcastAttachment?.name}</p>
-                      <p className="text-[10px] text-muted-foreground font-mono">
+                      <p className="text-[10px] text-muted-foreground">
                         {(broadcastAttachment ? (broadcastAttachment.size / (1024 * 1024)).toFixed(2) : '0')} MB
                       </p>
                     </div>
@@ -457,7 +457,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
                     onClick={() => document.getElementById('broadcast-attachment-input')?.click()}
-                    className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-colors ${
+                    className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors ${
                       isDragging
                         ? 'border-[#2D6A4F] bg-[#2D6A4F]/5'
                         : 'border-gray-250 hover:border-[#2D6A4F] bg-muted/50 hover:bg-white'
@@ -496,14 +496,14 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                     handleRemoveAttachment();
                     setActiveTab('logs');
                   }}
-                  className="px-4 py-2 border border-border text-muted-foreground rounded-xl text-xs font-bold cursor-pointer hover:bg-muted/60 transition duration-150"
+                  className="px-4 py-2 border border-border text-muted-foreground rounded-lg text-xs font-bold cursor-pointer hover:bg-muted/60 transition duration-150"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={sendingBroadcast}
-                  className="px-5 py-2 bg-[#2D6A4F] hover:bg-[#1B4332] text-white rounded-xl text-xs font-bold cursor-pointer shadow-sm flex items-center gap-2 transition duration-150 disabled:opacity-50"
+                  className="px-5 py-2 bg-[#2D6A4F] hover:bg-[#1B4332] text-white rounded-lg text-xs font-bold cursor-pointer shadow-sm flex items-center gap-2 transition duration-150 disabled:opacity-50"
                 >
                   {sendingBroadcast ? (
                     <>
@@ -524,7 +524,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
         </div>
       ) : (
         <>
-          <div className="p-4 bg-amber-50 dark:bg-amber-950/30 rounded-xl border border-amber-200/40 dark:border-amber-900/50 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200 flex gap-2">
+          <div className="p-4 bg-amber-50 dark:bg-amber-950/30 rounded-lg border border-amber-200/40 dark:border-amber-900/50 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200 flex gap-2">
             <Sparkles className="h-4.5 w-4.5 shrink-0 text-[#D4A017]" />
             <span>
               <b>How this works:</b> the portal emails investors automatically when accounts are created, updates or documents are posted and payouts are recorded. Every email is listed here. Emails are only actually sent when an email service is set up under Settings → Email.
@@ -532,18 +532,18 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
           </div>
 
           {emails.length === 0 ? (
-            <div className="bg-card p-12 text-center rounded-2xl border border-dashed border-border animate-fade-in">
+            <div className="bg-card p-12 text-center rounded-xl border border-dashed border-border animate-fade-in">
               <Inbox className="h-10 w-10 text-gray-300 mx-auto mb-3" />
               <h3 className="font-sans font-bold text-foreground text-sm">No recorded emails</h3>
               <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto font-sans leading-relaxed">Modify database records via the admin or managers hubs to witness dynamic email streams.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 h-auto lg:h-[600px] bg-card rounded-2xl border border-border shadow-sm overflow-hidden animate-fade-in">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 h-auto lg:h-[600px] bg-card rounded-xl border border-border shadow-sm overflow-hidden animate-fade-in">
               
               {/* List panel - Left 5 cols */}
               <div className="col-span-1 lg:col-span-5 border-b lg:border-b-0 lg:border-r border-border flex flex-col h-[280px] lg:h-full bg-muted/40">
                 <div className="p-4 border-b border-border bg-card">
-                  <h3 className="text-xs font-mono font-bold text-muted-foreground uppercase tracking-wider">Sent emails ({emails.length})</h3>
+                  <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Sent emails ({emails.length})</h3>
                 </div>
                 
                 <div className="flex-1 overflow-y-auto divide-y divide-border">
@@ -559,28 +559,28 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                     >
                       <div className="flex justify-between items-center gap-2 mb-1.5">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-[9px] font-mono font-bold bg-muted text-foreground/80 border px-2 py-0.5 rounded-full uppercase truncate">
+                          <span className="text-[9px] font-bold bg-muted text-foreground/80 border px-2 py-0.5 rounded-full uppercase truncate">
                             {email.category || 'Notification'}
                           </span>
                           {email.deliveryStatus === 'delivered' && (
-                            <span className="text-[8px] font-bold font-mono px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase tracking-wide flex items-center gap-0.5">
+                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase tracking-wide flex items-center gap-0.5">
                               <span className="h-1 w-1 rounded-full bg-emerald-500 animate-pulse"></span>
                               real
                             </span>
                           )}
                           {email.deliveryStatus === 'failed' && (
-                            <span className="text-[8px] font-bold font-mono px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 uppercase tracking-wide flex items-center gap-0.5">
+                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 uppercase tracking-wide flex items-center gap-0.5">
                               <span className="h-1 w-1 rounded-full bg-red-500 animate-pulse"></span>
                               failed
                             </span>
                           )}
                           {(email.deliveryStatus === 'simulated' || !email.deliveryStatus) && (
-                            <span className="text-[8px] font-bold font-mono px-1.5 py-0.5 rounded bg-muted/50 text-muted-foreground border border-border uppercase tracking-wide">
+                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-muted/50 text-muted-foreground border border-border uppercase tracking-wide">
                               sim
                             </span>
                           )}
                         </div>
-                        <span className="text-[9px] text-muted-foreground font-mono shrink-0">
+                        <span className="text-[9px] text-muted-foreground shrink-0">
                           {new Date(email.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
@@ -614,22 +614,22 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                       <div className="flex justify-between items-center gap-4">
                         <div className="flex items-center gap-2">
                           <Send className="h-4.5 w-4.5 text-emerald-600" />
-                          <span className="text-xs font-mono text-muted-foreground">Email details</span>
+                          <span className="text-xs text-muted-foreground">Email details</span>
                         </div>
                         
                         {/* Delivery Status Badge */}
                         {selectedEmail.deliveryStatus === 'delivered' ? (
-                          <span className="text-[10px] font-bold font-mono bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
+                          <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
                             <CheckCircle2 className="h-3 w-3 text-emerald-600" />
                             Delivered
                           </span>
                         ) : selectedEmail.deliveryStatus === 'failed' ? (
-                          <span className="text-[10px] font-bold font-mono bg-red-50 text-red-700 border border-red-200 px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
+                          <span className="text-[10px] font-bold bg-red-50 text-red-700 border border-red-200 px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
                             <XCircle className="h-3 w-3 text-red-600" />
                             Delivery Failed
                           </span>
                         ) : (
-                          <span className="text-[10px] font-bold font-mono bg-muted/50 text-muted-foreground border border-border px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
+                          <span className="text-[10px] font-bold bg-muted/50 text-muted-foreground border border-border px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
                             <HelpCircle className="h-3 w-3 text-muted-foreground" />
                             Logged only
                           </span>
@@ -638,7 +638,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                       
                       <div>
                         <h2 className="text-sm font-bold text-foreground">{selectedEmail.subject}</h2>
-                        <div className="mt-2 text-xs font-mono text-foreground/80 space-y-1">
+                        <div className="mt-2 text-xs text-foreground/80 space-y-1">
                           <div><b>Recipient:</b> {selectedEmail.to}</div>
                           <div><b>Timestamp:</b> {new Date(selectedEmail.sentAt).toLocaleString()}</div>
                           <div>
@@ -663,11 +663,11 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                                 href={selectedEmail.attachmentUrl} 
                                 target="_blank" 
                                 rel="noopener noreferrer" 
-                                className="underline hover:text-primary cursor-pointer break-all"
+                                className="underline hover:text-brand-secondary cursor-pointer break-all"
                               >
                                 {selectedEmail.attachmentName || 'View Attachment'}
                               </a>
-                              <span className="text-[10px] text-muted-foreground font-mono font-normal">
+                              <span className="text-[10px] text-muted-foreground font-normal">
                                 ({selectedEmail.attachmentType || 'file'})
                               </span>
                             </div>
@@ -677,12 +677,12 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
 
                       {/* Failure detailed banner */}
                       {selectedEmail.deliveryStatus === 'failed' && (
-                        <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-left space-y-2">
+                        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-left space-y-2">
                           <div className="flex items-start gap-2.5">
                             <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
                             <div className="space-y-1">
                               <h4 className="text-xs font-extrabold text-red-800 uppercase tracking-wider font-sans">Why the email failed</h4>
-                              <p className="text-[10.5px] text-red-700 leading-normal font-mono break-all bg-card border border-red-100 p-2.5 rounded-lg">{selectedEmail.deliveryError}</p>
+                              <p className="text-[10.5px] text-red-700 leading-normal break-all bg-card border border-red-100 p-2.5 rounded-lg">{selectedEmail.deliveryError}</p>
                             </div>
                           </div>
                           
@@ -705,7 +705,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
 
                       {/* Success banner */}
                       {selectedEmail.deliveryStatus === 'delivered' && (
-                        <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-3 text-left">
+                        <div className="bg-emerald-50 border border-emerald-100 rounded-lg p-3 text-left">
                           <div className="flex items-center gap-2 text-[10.5px] text-emerald-800 font-medium font-sans">
                             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                             <span>Email sent successfully.</span>
@@ -721,7 +721,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                       <iframe
                         title={`Email: ${selectedEmail.subject}`}
                         sandbox=""
-                        className="w-full max-w-xl mx-auto block h-[520px] rounded-xl border border-border bg-white"
+                        className="w-full max-w-xl mx-auto block h-[520px] rounded-lg border border-border bg-white"
                         srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2d26;background:#fff;margin:16px}img{max-width:100%}</style></head><body>${
                           selectedEmail.htmlBody ||
                           String(selectedEmail.body || '').replace(/[&<>]/g, (c: string) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string)).replace(/\n/g, '<br>')
@@ -730,7 +730,7 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                     </div>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-center h-full text-muted-foreground text-xs font-mono">
+                  <div className="flex items-center justify-center h-full text-muted-foreground text-xs">
                     Select an email from the simulated outbox stack to review formatting.
                   </div>
                 )}

@@ -306,7 +306,7 @@ export default function OnboardingTour({ user, isOpen, onClose }: OnboardingTour
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed border-2 border-[#D4A017] shadow-[0_0_0_9999px_rgba(7,20,14,0.7)] backdrop-blur-[0.5px] rounded-2xl pointer-events-none transition-all duration-300 z-40"
+            className="fixed border-2 border-[#D4A017] shadow-[0_0_0_9999px_rgba(7,20,14,0.7)] backdrop-blur-[0.5px] rounded-xl pointer-events-none transition-all duration-300 z-40"
             style={{
               top: rect.top - 6,
               left: rect.left - 6,
@@ -315,7 +315,7 @@ export default function OnboardingTour({ user, isOpen, onClose }: OnboardingTour
             }}
           >
             {/* Pulsing ring around the spotlight */}
-            <div className="absolute inset-0 border border-white rounded-2xl animate-ping opacity-60" />
+            <div className="absolute inset-0 border border-white rounded-xl animate-ping opacity-60" />
           </motion.div>
         ) : (
           <motion.div 
@@ -341,12 +341,12 @@ export default function OnboardingTour({ user, isOpen, onClose }: OnboardingTour
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
-            className="bg-card dark:bg-stone-900 border border-border dark:border-stone-800 w-full rounded-3xl p-6 shadow-2xl overflow-hidden flex flex-col justify-between select-text relative"
+            className="bg-card dark:bg-stone-900 border border-border dark:border-stone-800 w-full rounded-2xl p-6 shadow-2xl overflow-hidden flex flex-col justify-between select-text relative"
           >
           {/* Close button */}
           <button 
             onClick={handleComplete}
-            className="absolute top-4 right-4 p-1.5 text-muted-foreground dark:text-stone-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl transition cursor-pointer"
+            className="absolute top-4 right-4 p-1.5 text-muted-foreground dark:text-stone-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition cursor-pointer"
             title="Skip tour"
           >
             <X className="h-4 w-4" />
@@ -356,12 +356,12 @@ export default function OnboardingTour({ user, isOpen, onClose }: OnboardingTour
           <div className="space-y-3.5 pr-2">
             <div className="flex items-center gap-3">
               {step.icon}
-              <div className="text-[10px] font-mono font-bold text-[#D4A017] tracking-widest uppercase">
+              <div className="text-[10px] font-bold text-[#D4A017] tracking-widest uppercase">
                 Step {currentStep} of {steps.length - 1}
               </div>
             </div>
             
-            <h3 className="font-serif font-extrabold text-primary dark:text-stone-100 text-lg tracking-wide leading-tight">
+            <h3 className="font-extrabold text-brand-secondary dark:text-stone-100 text-lg tracking-wide leading-tight">
               {step.title}
             </h3>
             
@@ -391,7 +391,7 @@ export default function OnboardingTour({ user, isOpen, onClose }: OnboardingTour
               {currentStep > 0 && (
                 <button
                   onClick={handlePrev}
-                  className="p-1.5 border border-border dark:border-stone-800 text-foreground/80 dark:text-stone-400 hover:bg-neutral-50 dark:hover:bg-stone-800 rounded-xl text-xs font-bold transition cursor-pointer"
+                  className="p-1.5 border border-border dark:border-stone-800 text-foreground/80 dark:text-stone-400 hover:bg-neutral-50 dark:hover:bg-stone-800 rounded-lg text-xs font-bold transition cursor-pointer"
                   title="Previous step"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -400,7 +400,7 @@ export default function OnboardingTour({ user, isOpen, onClose }: OnboardingTour
 
               <button
                 onClick={handleNext}
-                className="flex items-center gap-1 px-4 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-white rounded-xl text-xs font-mono font-bold cursor-pointer transition shadow-sm"
+                className="flex items-center gap-1 px-4 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-white rounded-lg text-xs font-bold cursor-pointer transition shadow-sm"
               >
                 <span>{currentStep === 0 ? "Let's Go" : currentStep === steps.length - 1 ? "Finish" : "Next"}</span>
                 {currentStep < steps.length - 1 && <ChevronRight className="h-3.5 w-3.5" />}

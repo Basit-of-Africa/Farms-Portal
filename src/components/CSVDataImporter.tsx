@@ -235,7 +235,7 @@ export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterPro
   const tabClass = (on: boolean) =>
     `h-9 px-4 rounded-md text-sm font-semibold cursor-pointer transition ${on ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`;
   const secondaryButton = 'h-10 px-4 rounded-lg border border-input bg-card text-sm font-semibold text-foreground hover:bg-muted cursor-pointer inline-flex items-center gap-2 disabled:opacity-60';
-  const primaryButton = 'h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 cursor-pointer inline-flex items-center gap-2 disabled:opacity-60';
+  const primaryButton = 'h-10 px-4 rounded-lg bg-brand-solid text-white text-sm font-semibold hover:opacity-90 cursor-pointer inline-flex items-center gap-2 disabled:opacity-60';
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   return (
@@ -262,7 +262,7 @@ export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterPro
           </div>
 
           {results && (
-            <div role="status" className="rounded-lg border border-border bg-secondary p-4 flex flex-col gap-3">
+            <div role="status" className="rounded-lg border border-border bg-brand-primary p-4 flex flex-col gap-3">
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="h-4 w-4 mt-0.5 text-success shrink-0" aria-hidden="true" />
                 <p className="text-sm text-foreground">
@@ -298,7 +298,7 @@ export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterPro
               if (droppedFile && droppedFile.name.toLowerCase().endsWith('.csv')) parseCSV(droppedFile);
               else toast.error('That isn’t a CSV file. In Excel or Google Sheets, save or download the sheet as CSV.');
             }}
-            className={`rounded-lg border border-dashed p-6 flex flex-wrap items-center justify-between gap-4 transition ${isDragging ? 'border-primary bg-secondary' : 'border-input bg-card'}`}
+            className={`rounded-lg border border-dashed p-6 flex flex-wrap items-center justify-between gap-4 transition ${isDragging ? 'border-brand bg-brand-primary' : 'border-input bg-card'}`}
           >
             <div className="flex items-center gap-3 min-w-0">
               <FileText className="h-5 w-5 text-muted-foreground shrink-0" aria-hidden="true" />

@@ -7,9 +7,12 @@ export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
-      alias: {
-        '@': path.resolve(__dirname, '.'),
-      },
+      // Untitled UI components import from @/components, @/utils and @/hooks
+      // (all under src/); everything else under @/ is the project root.
+      alias: [
+        { find: /^@\/(components|utils|hooks|styles)\//, replacement: path.resolve(__dirname, 'src') + '/$1/' },
+        { find: /^@\//, replacement: path.resolve(__dirname, '.') + '/' },
+      ],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

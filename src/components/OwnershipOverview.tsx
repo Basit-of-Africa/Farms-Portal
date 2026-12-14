@@ -136,7 +136,7 @@ export default function OwnershipOverview({ token, onSelectFarm, onSelectInvesto
                 {data.unlinked.map(u => (
                   <TableRow key={u.holdingId}>
                     <TableCell>
-                      {u.investorId ? <button className="font-semibold text-primary hover:underline cursor-pointer" onClick={() => onSelectInvestor(u.investorId!)}>{u.investorName}</button> : u.investorName}
+                      {u.investorId ? <button className="font-semibold text-brand-secondary hover:underline cursor-pointer" onClick={() => onSelectInvestor(u.investorId!)}>{u.investorName}</button> : u.investorName}
                       <div className="text-xs text-muted-foreground">{u.email}</div>
                     </TableCell>
                     <TableCell className="text-sm">{u.reason}</TableCell>
@@ -163,7 +163,7 @@ export default function OwnershipOverview({ token, onSelectFarm, onSelectInvesto
           const isOpen = open.has(f.id) || !!query.trim();
           return (
             <Card key={f.id} className={f.duplicateName ? 'border-warning/50' : ''}>
-              <button type="button" onClick={() => toggle(f.id)} aria-expanded={isOpen} className="w-full flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-left cursor-pointer hover:bg-muted/30 rounded-2xl">
+              <button type="button" onClick={() => toggle(f.id)} aria-expanded={isOpen} className="w-full flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-left cursor-pointer hover:bg-muted/30 rounded-xl">
                 <span className="flex-1 min-w-[200px]">
                   <span className="flex items-center gap-2 font-bold">
                     {f.name}
@@ -189,7 +189,7 @@ export default function OwnershipOverview({ token, onSelectFarm, onSelectInvesto
                         {f.investors.map(i => (
                           <TableRow key={(i.id || i.name) + f.id}>
                             <TableCell>
-                              {i.id ? <button className="font-semibold text-primary hover:underline cursor-pointer text-left" onClick={() => onSelectInvestor(i.id!)}>{i.name}</button> : <span className="text-destructive">{i.name}</span>}
+                              {i.id ? <button className="font-semibold text-brand-secondary hover:underline cursor-pointer text-left" onClick={() => onSelectInvestor(i.id!)}>{i.name}</button> : <span className="text-destructive">{i.name}</span>}
                               <div className="text-xs text-muted-foreground">{i.email}</div>
                             </TableCell>
                             <TableCell className="whitespace-nowrap">{i.landText}</TableCell>
@@ -311,7 +311,7 @@ function MergeEstateDialog({ token, source, estates, onClose, onMerged }: { toke
           </NativeSelect>
         </FormField>
         {preview && (
-          <div className="rounded-2xl bg-muted p-4 text-sm space-y-1">
+          <div className="rounded-xl bg-muted p-4 text-sm space-y-1">
             <p className="font-semibold">This will move:</p>
             <ul className="list-disc pl-5 space-y-0.5">
               <li>{preview.farms} farm(s) owned by {preview.farmOwners} farm owner(s), {formatNaira(preview.invested)} invested</li>

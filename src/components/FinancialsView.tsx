@@ -40,7 +40,7 @@ const ChartTooltip = ({ active, payload, label, format }: any) => {
   if (!active || !payload?.length) return null;
   const p = payload[0];
   return (
-    <div className="rounded-xl border border-border bg-popover px-3 py-2 text-sm shadow-lg">
+    <div className="rounded-lg border border-border bg-popover px-3 py-2 text-sm shadow-lg">
       <p className="font-semibold text-foreground">{label}</p>
       <p className="mt-0.5 flex items-center gap-2 text-muted-foreground">
         <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: p.color || p.stroke || p.fill }} />
@@ -99,7 +99,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
   if (loading) {
     return (
       <div className="flex items-center justify-center p-12 min-h-[400px]" role="status" aria-label="Loading payouts">
-        <div className="animate-spin rounded-full h-10 w-10 border-4 border-primary border-t-transparent" />
+        <div className="animate-spin rounded-full h-10 w-10 border-4 border-brand border-t-transparent" />
       </div>
     );
   }
@@ -354,7 +354,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
   const columns: ColumnDef<any>[] = [
     { id: 'period', header: 'Period', accessorFn: f => (parseInt(f.year) || 0) * 100 + (periodOrder[String(f.period).toUpperCase()] || 0), cell: ({ row }) => <span className="font-semibold whitespace-nowrap">{row.original.period} {row.original.year}</span> },
     ...(user.role === 'admin' ? [{ accessorKey: 'investorName', header: 'Investor' } as ColumnDef<any>] : []),
-    { accessorKey: 'plotNumber', header: 'Plot', cell: ({ getValue }) => <span className="font-mono text-xs whitespace-nowrap">{getValue() as string}</span> },
+    { accessorKey: 'plotNumber', header: 'Plot', cell: ({ getValue }) => <span className="text-xs whitespace-nowrap">{getValue() as string}</span> },
     { accessorKey: 'cropType', header: 'Crop' },
     { accessorKey: 'payoutAmount', header: 'Payout', cell: ({ getValue }) => <span className="font-semibold whitespace-nowrap">{formatNaira(getValue() as number)}</span> },
     { accessorKey: 'roiPercentage', header: 'Return', cell: ({ getValue }) => <span className="whitespace-nowrap">{getValue() as number}%</span> },
@@ -397,7 +397,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
           { icon: Layers, label: 'Payout records', value: financials.length }
         ].map(s => (
           <Card key={s.label} className="p-5 flex items-center gap-4">
-            <div className="p-3 rounded-2xl bg-primary/10 text-primary"><s.icon className="h-6 w-6" aria-hidden="true" /></div>
+            <div className="p-3 rounded-xl bg-brand-solid/10 text-brand-secondary"><s.icon className="h-6 w-6" aria-hidden="true" /></div>
             <div>
               <div className="text-sm text-muted-foreground">{s.label}</div>
               <div className="text-xl font-bold text-foreground mt-0.5">{s.value}</div>

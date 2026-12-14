@@ -42,7 +42,7 @@ export function FormField({ id, label, error, hint, className, children }: FormF
 export function FormError({ message }: { message?: string | null }) {
   if (!message) return null;
   return (
-    <div role="alert" className="rounded-xl border-l-4 border-destructive bg-destructive/10 p-3 text-sm font-medium text-destructive">
+    <div role="alert" className="rounded-lg border-l-4 border-destructive bg-destructive/10 p-3 text-sm font-medium text-destructive">
       {message}
     </div>
   );

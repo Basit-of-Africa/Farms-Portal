@@ -43,6 +43,7 @@ import {
 import { normalizeImportRows, farmKeyOf, NormalizedImportRow } from './server/importNormalize';
 import { buildHealthReport, buildOwnershipOverview, landText } from './server/dataHealth';
 import { registerHoldingRoutes, registerEstateMergeRoute } from './server/holdings';
+import { adminAnalytics, investorAnalytics } from './server/dashboardAnalytics';
 import {
   User,
   UserRole,
@@ -2129,7 +2130,15 @@ app.get('/api/admin/system-stats', requireAuth, (req, res) => {
       createdAt: u.createdAt
     }));
 
+  const analytics = adminAnalytics({
+    holdings: db.investorPlots,
+    payouts: db.financials,
+    plots: db.plots,
+    farms: db.farms
+  });
+
   res.json({
+    analytics,
     attention: {
       dueThisMonth: { count: dueThisMonth.length, amount: sumOf(dueThisMonth), nextDate: nextDueDate },
       overdue: { count: overdue.length, amount: sumOf(overdue) },
@@ -2496,8 +2505,9 @@ app.get('/api/investor/portfolio', requireAuth, (req, res) => {
   res.json({
     farms,
     holdings,
-    payouts: payouts.slice(0, 4),
+    payouts: payouts.slice(0, 6),
     nextPayout,
+    analytics: investorAnalytics({ holdings: activeHoldings, payouts: myFinancials }),
     recentUpdates,
     summary: {
       totalFarms: farms.length,
