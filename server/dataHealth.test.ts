@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildHealthReport } from './dataHealth';
+import { buildHealthReport, buildOwnershipOverview } from './dataHealth';
 
 test('data check finds broken links, duplicates and hidden holdings', () => {
   const db = {
@@ -48,4 +48,40 @@ test('data check finds broken links, duplicates and hidden holdings', () => {
   assert.equal(ids.get('payout-missing-plot'), 1);
   assert.equal(r.issues[0].severity, 'error');
   assert.equal(r.counts.holdings, 4);
+});
+
+test('estate summary counts paid returns, taken plots and active managers', () => {
+  const db = {
+    users: [
+      { id: 'i1', name: 'Ada', email: 'a@x.com', role: 'investor' },
+      { id: 'i2', name: 'Bo', email: 'b@x.com', role: 'investor' },
+      { id: 'm1', name: 'Kunle', email: 'k@x.com', role: 'farm_manager' },
+      { id: 'm2', name: 'Gone', email: 'g@x.com', role: 'farm_manager', isActive: false }
+    ],
+    farms: [{ id: 'f1', name: 'Ilora' }],
+    plots: [
+      { id: 'p1', farmId: 'f1', sizeHectares: 1, sizeUnit: 'acre' },
+      { id: 'p2', farmId: 'f1', sizeHectares: 1, sizeUnit: 'acre' },
+      { id: 'p3', farmId: 'f1', sizeHectares: 1, sizeUnit: 'acre' }
+    ],
+    investorPlots: [
+      { id: 'h1', investorId: 'i1', plotId: 'p1', investmentAmount: 1000 },
+      { id: 'h2', investorId: 'i2', plotId: 'p2', investmentAmount: 2000 },
+      { id: 'h3', investorId: 'i2', plotId: 'p3', investmentAmount: 500, isActive: false }
+    ],
+    financials: [
+      { id: 'x1', plotId: 'p1', payoutAmount: 100, status: 'paid' },
+      { id: 'x2', plotId: 'p1', payoutAmount: 999, status: 'pending' },
+      { id: 'x3', plotId: 'p2', payoutAmount: 50, status: 'paid' }
+    ],
+    assignments: [
+      { id: 'a1', managerId: 'm1', farmId: 'f1' },
+      { id: 'a2', managerId: 'm2', farmId: 'f1' }
+    ]
+  };
+  const estate = buildOwnershipOverview(db).farms[0];
+  assert.equal(estate.returnsPaid, 150);
+  assert.equal(estate.takenPlots, 2);
+  assert.deepEqual(estate.managers, ['Kunle']);
+  assert.equal(estate.investors.find((i: any) => i.id === 'i1').returnsPaid, 100);
 });

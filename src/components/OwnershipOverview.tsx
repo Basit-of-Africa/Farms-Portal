@@ -7,23 +7,25 @@
  * holdings that are not linked to a farm.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Copy, Loader2, RefreshCw, AlertTriangle, MapPin, UserPlus, Merge } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ChevronDown, Copy01, RefreshCw01, SearchLg, UserPlus01 } from '@untitledui/icons';
+import { Badge } from '@/components/base/badges/badges';
+import { PageTitle } from './ui/summary';
+import { Card, MetricCard, compactNaira, percent } from './dashboard/kit';
+
+const secondaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 import { NativeSelect } from './ui/input';
 import { FormField, FormError } from './ui/form';
 import { useConfirm } from './ui/confirm';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import { Input } from './ui/input';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 import { HoldingDialog } from './HoldingDialogs';
 import { toast } from './ui/sonner';
 import { formatNaira } from '../lib/utils';
 
-interface InvestorRow { id: string | null; name: string; email: string; landText: string; invested: number; holdings: number }
-interface FarmRow { id: string; name: string; location: string; duplicateName: boolean; plots: number; landText: string; holdings: number; investors: InvestorRow[]; invested: number }
+interface InvestorRow { id: string | null; name: string; email: string; landText: string; invested: number; returnsPaid?: number; holdings: number }
+interface FarmRow { id: string; name: string; location: string; duplicateName: boolean; plots: number; landText: string; holdings: number; investors: InvestorRow[]; invested: number; returnsPaid?: number; takenPlots?: number; managers?: string[] }
 interface Overview {
   generatedAt: string;
   farms: FarmRow[];
@@ -86,138 +88,223 @@ export default function OwnershipOverview({ token, onSelectFarm, onSelectInvesto
 
   if (loading && !data) {
     return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground p-8" role="status"><Loader2 className="h-4 w-4 animate-spin" /> Loading estates…</p>
+      <p className="flex items-center gap-2 p-8 text-sm text-tertiary" role="status"><Loader2 className="size-4 animate-spin" aria-hidden="true" /> Loading estates…</p>
     );
   }
   if (!data) return null;
   const t = data.totals;
+  const totalReturned = data.farms.reduce((s, f) => s + (f.returnsPaid || 0), 0);
+  const takenPlots = data.farms.reduce((s, f) => s + (f.takenPlots || 0), 0);
+  const duplicates = data.farms.filter(f => f.duplicateName);
+  const unlinkedTotal = data.unlinked.reduce((s, u) => s + u.invested, 0);
+  const allOpen = farms.length > 0 && farms.every(f => open.has(f.id));
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h1 className="font-bold text-2xl text-foreground">Estates and farm owners</h1>
-          <p className="text-sm text-muted-foreground mt-1">Every estate with its farm owners, the size of farm each owns and the amount invested.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={load} disabled={loading}><RefreshCw className={loading ? 'animate-spin' : ''} /> Refresh</Button>
-          <Button variant="outline" onClick={copySummary}><Copy /> Copy summary (no personal data)</Button>
-        </div>
-      </div>
+      <PageTitle
+        title="Estates and owners"
+        subtitle="Every estate, who owns land in it, how much they invested and what has been paid back."
+        actions={
+          <>
+            <button onClick={load} disabled={loading} className={`${secondaryBtn} disabled:opacity-60`} aria-label="Refresh">
+              <RefreshCw01 className={`size-5 text-fg-quaternary ${loading ? 'animate-spin' : ''}`} aria-hidden="true" /> Refresh
+            </button>
+            <button onClick={copySummary} className={secondaryBtn} title="Estate names and numbers only, with no names or emails">
+              <Copy01 className="size-5 text-fg-quaternary" aria-hidden="true" /> Copy summary
+            </button>
+          </>
+        }
+      />
 
-      <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3" aria-label="Totals">
-        {[
-          ['Estates', t.farms],
-          ['Farms', t.plots],
-          ['Land', t.landText],
-          ['Farm owners', t.investorsWithHoldings],
-          ['Farms owned', `${t.activeHoldings} (${t.holdingsWithAmount} with amount)`],
-          ['Total invested', formatNaira(t.invested)]
-        ].map(([label, value]) => (
-          <Card key={label as string} className="p-4">
-            <div className="text-sm text-muted-foreground">{label}</div>
-            <div className="font-bold text-lg mt-0.5 break-words">{value}</div>
-          </Card>
-        ))}
+      <section aria-label="Totals" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <MetricCard label="Estates" value={String(t.farms)} footnote={`${t.plots} ${t.plots === 1 ? 'farm' : 'farms'} · ${t.landText}`} />
+        <MetricCard label="Capital invested" value={compactNaira(t.invested)} footnote={`${t.investorsWithHoldings} farm ${t.investorsWithHoldings === 1 ? 'owner' : 'owners'}`} />
+        <MetricCard label="Returns paid" value={compactNaira(totalReturned)} footnote={t.invested ? `${percent(totalReturned / t.invested)} of capital returned` : undefined} />
+        <MetricCard
+          label="Farms taken"
+          value={t.plots ? percent(takenPlots / t.plots, 0) : '—'}
+          footnote={`${takenPlots} of ${t.plots} have an owner`}
+        />
       </section>
 
-      {data.unlinked.length > 0 && (
-        <Card className="border-destructive/40">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-destructive"><AlertTriangle className="h-5 w-5" /> {data.unlinked.length} farm(s) not linked to any estate</CardTitle>
-            <CardDescription>These investments exist but their estate is missing, so they appear under no estate and the farm owner may not see them. Open the farm owner and edit the farm to choose the right estate.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow><TableHead>Farm owner</TableHead><TableHead>Problem</TableHead><TableHead>Size of farm</TableHead><TableHead>Invested</TableHead></TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.unlinked.map(u => (
-                  <TableRow key={u.holdingId}>
-                    <TableCell>
-                      {u.investorId ? <button className="font-semibold text-brand-secondary hover:underline cursor-pointer" onClick={() => onSelectInvestor(u.investorId!)}>{u.investorName}</button> : u.investorName}
-                      <div className="text-xs text-muted-foreground">{u.email}</div>
-                    </TableCell>
-                    <TableCell className="text-sm">{u.reason}</TableCell>
-                    <TableCell className="whitespace-nowrap">{u.land}</TableCell>
-                    <TableCell className="whitespace-nowrap font-semibold">{formatNaira(u.invested)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
+      {(data.unlinked.length > 0 || duplicates.length > 0) && (
+        <Card title="Needs attention" subtitle="Fix these so every owner sees their land." bodyClassName="p-0 md:p-0">
+          <ul className="divide-y divide-secondary">
+            {data.unlinked.length > 0 && (
+              <li className="flex flex-col gap-3 px-4 py-4 md:px-6">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="mt-0.5 size-5 shrink-0 text-fg-error-primary" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-primary">
+                      {data.unlinked.length} {data.unlinked.length === 1 ? 'farm is' : 'farms are'} not in any estate ({formatNaira(unlinkedTotal)})
+                    </p>
+                    <p className="text-sm text-tertiary">The owner may not see these. Open the owner and edit the farm to choose its estate.</p>
+                  </div>
+                </div>
+                <ul className="flex flex-col gap-2 pl-8">
+                  {data.unlinked.map(u => (
+                    <li key={u.holdingId} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-sm">
+                      <span className="min-w-0">
+                        {u.investorId ? (
+                          <button className="cursor-pointer font-semibold text-brand-secondary hover:underline" onClick={() => onSelectInvestor(u.investorId!)}>{u.investorName}</button>
+                        ) : <span className="font-medium text-primary">{u.investorName}</span>}
+                        <span className="text-tertiary"> · {u.reason} · {u.land}</span>
+                      </span>
+                      <span className="font-medium tabular-nums text-primary">{formatNaira(u.invested)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            )}
+            {duplicates.length > 0 && (
+              <li className="flex items-start gap-3 px-4 py-4 md:px-6">
+                <AlertTriangle className="mt-0.5 size-5 shrink-0 text-fg-warning-primary" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-primary">Some estates have the same name</p>
+                  <p className="text-sm text-tertiary">
+                    {duplicates.map(d => d.name).join(', ')}. If they are the same place, open one below and choose “Merge into another estate”.
+                  </p>
+                </div>
+              </li>
+            )}
+          </ul>
         </Card>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Input aria-label="Search estates or farm owners" placeholder="Search an estate or farm owner…" value={query} onChange={e => setQuery(e.target.value)} className="max-w-sm" />
-        <div className="flex gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setOpen(new Set(farms.map(f => f.id)))}>Expand all</Button>
-          <Button variant="ghost" size="sm" onClick={() => setOpen(new Set())}>Collapse all</Button>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        {farms.map(f => {
-          const isOpen = open.has(f.id) || !!query.trim();
-          return (
-            <Card key={f.id} className={f.duplicateName ? 'border-warning/50' : ''}>
-              <button type="button" onClick={() => toggle(f.id)} aria-expanded={isOpen} className="w-full flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-left cursor-pointer hover:bg-muted/30 rounded-xl">
-                <span className="flex-1 min-w-[200px]">
-                  <span className="flex items-center gap-2 font-bold">
-                    {f.name}
-                    {f.duplicateName && <Badge variant="warning">Another estate has the same name</Badge>}
-                  </span>
-                  {f.location && <span className="flex items-center gap-1 text-sm text-muted-foreground"><MapPin className="h-3.5 w-3.5" /> {f.location}</span>}
-                </span>
-                <span className="text-sm"><span className="text-muted-foreground">Land </span><b>{f.landText}</b></span>
-                <span className="text-sm"><span className="text-muted-foreground">Farm owners </span><b>{f.investors.length}</b></span>
-                <span className="text-sm"><span className="text-muted-foreground">Invested </span><b>{formatNaira(f.invested)}</b></span>
-                <ChevronDown className={`h-4 w-4 transition ${isOpen ? 'rotate-180' : ''}`} />
+      <section aria-labelledby="estates-heading" className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="estates-heading" className="text-lg font-semibold text-primary">Estates</h2>
+            <p className="text-sm text-tertiary">{farms.length} of {data.farms.length} shown</p>
+          </div>
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+            {!query.trim() && farms.length > 0 && (
+              <button type="button" onClick={() => setOpen(allOpen ? new Set() : new Set(farms.map(f => f.id)))} className="h-10 cursor-pointer px-1 text-left text-sm font-semibold text-brand-secondary hover:underline">
+                {allOpen ? 'Collapse all' : 'Expand all'}
               </button>
-              {isOpen && (
-                <CardContent className="flex flex-col gap-3">
-                  {f.investors.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No farm owners in this estate yet.</p>
-                  ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow><TableHead>Farm owner</TableHead><TableHead>Size of farm</TableHead><TableHead>Farms</TableHead><TableHead className="text-right">Invested</TableHead></TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {f.investors.map(i => (
-                          <TableRow key={(i.id || i.name) + f.id}>
-                            <TableCell>
-                              {i.id ? <button className="font-semibold text-brand-secondary hover:underline cursor-pointer text-left" onClick={() => onSelectInvestor(i.id!)}>{i.name}</button> : <span className="text-destructive">{i.name}</span>}
-                              <div className="text-xs text-muted-foreground">{i.email}</div>
-                            </TableCell>
-                            <TableCell className="whitespace-nowrap">{i.landText}</TableCell>
-                            <TableCell>{i.holdings}</TableCell>
-                            <TableCell className={`text-right whitespace-nowrap font-semibold ${i.invested ? '' : 'text-warning'}`}>{i.invested ? formatNaira(i.invested) : 'No amount'}</TableCell>
-                          </TableRow>
-                        ))}
-                        <TableRow className="bg-muted/40 font-semibold hover:bg-muted/40">
-                          <TableCell>Total</TableCell>
-                          <TableCell className="whitespace-nowrap">{f.landText}</TableCell>
-                          <TableCell>{f.holdings}</TableCell>
-                          <TableCell className="text-right whitespace-nowrap">{formatNaira(f.invested)}</TableCell>
-                        </TableRow>
-                      </TableBody>
-                    </Table>
+            )}
+            <div className="relative w-full sm:w-72">
+              <SearchLg className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-quaternary" aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Search estates or farm owners"
+                placeholder="Search an estate or owner"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                className="h-10 w-full rounded-lg bg-primary pl-10 pr-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
+              />
+            </div>
+          </div>
+        </div>
+
+        {farms.length === 0 ? (
+          <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-xs ring-1 ring-secondary">
+            <p className="text-sm font-medium text-primary">{data.farms.length === 0 ? 'No estates yet' : 'No estates match'}</p>
+            <p className="mt-1 text-sm text-tertiary">{data.farms.length === 0 ? 'Add an estate from the New menu on the overview.' : 'Try another estate or owner name.'}</p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {farms.map(f => {
+              const isOpen = open.has(f.id) || !!query.trim();
+              const taken = f.plots ? (f.takenPlots || 0) / f.plots : 0;
+              return (
+                <section key={f.id} className="overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
+                  <button
+                    type="button"
+                    onClick={() => toggle(f.id)}
+                    aria-expanded={isOpen}
+                    className="grid w-full cursor-pointer grid-cols-2 gap-x-6 gap-y-3 px-4 py-4 text-left hover:bg-primary_hover md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto] md:items-center md:px-6"
+                  >
+                    <span className="col-span-2 min-w-0 md:col-span-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="text-md font-semibold text-primary">{f.name}</span>
+                        {f.duplicateName && <Badge type="color" color="warning" size="sm">Same name as another estate</Badge>}
+                      </span>
+                      <span className="block truncate text-sm text-tertiary">
+                        {[f.location, f.managers?.length ? `Managed by ${f.managers.join(', ')}` : 'No manager yet'].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-xs text-tertiary">Farms taken</span>
+                      <span className="block text-sm font-medium tabular-nums text-primary">{f.takenPlots || 0} of {f.plots}</span>
+                      <span className="mt-1.5 block h-1.5 w-full max-w-28 overflow-hidden rounded-full bg-tertiary" aria-hidden="true">
+                        <span className="block h-full rounded-full bg-brand-solid" style={{ width: `${Math.round(taken * 100)}%` }} />
+                      </span>
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-xs text-tertiary">Invested</span>
+                      <span className="block text-sm font-medium tabular-nums text-primary">{compactNaira(f.invested)}</span>
+                      <span className="block text-xs text-tertiary">{f.investors.length} {f.investors.length === 1 ? 'owner' : 'owners'}</span>
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-xs text-tertiary">Returns paid</span>
+                      <span className="block text-sm font-medium tabular-nums text-primary">{compactNaira(f.returnsPaid || 0)}</span>
+                      <span className="block text-xs text-tertiary">{f.invested ? `${percent((f.returnsPaid || 0) / f.invested)} of capital` : '—'}</span>
+                    </span>
+                    <ChevronDown className={`hidden size-5 text-fg-quaternary transition md:block ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                  </button>
+
+                  {isOpen && (
+                    <div className="border-t border-secondary">
+                      {f.investors.length === 0 ? (
+                        <p className="px-4 py-6 text-sm text-tertiary md:px-6">No farm owners in this estate yet.</p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full min-w-[640px] text-sm">
+                            <thead className="bg-secondary text-left text-xs font-medium text-tertiary">
+                              <tr>
+                                <th className="px-4 py-3 font-medium md:px-6">Farm owner</th>
+                                <th className="px-4 py-3 font-medium">Land</th>
+                                <th className="px-4 py-3 text-right font-medium">Farms</th>
+                                <th className="px-4 py-3 text-right font-medium">Invested</th>
+                                <th className="px-4 py-3 text-right font-medium md:px-6">Returns paid</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-secondary">
+                              {f.investors.map(i => (
+                                <tr key={(i.id || i.name) + f.id}>
+                                  <td className="px-4 py-3 md:px-6">
+                                    {i.id ? (
+                                      <button className="cursor-pointer text-left font-medium text-primary hover:underline" onClick={() => onSelectInvestor(i.id!)}>{i.name}</button>
+                                    ) : <span className="font-medium text-error-primary">{i.name}</span>}
+                                    <span className="block text-tertiary">{i.email}</span>
+                                  </td>
+                                  <td className="whitespace-nowrap px-4 py-3 text-secondary">{i.landText}</td>
+                                  <td className="px-4 py-3 text-right tabular-nums text-secondary">{i.holdings}</td>
+                                  <td className={`whitespace-nowrap px-4 py-3 text-right tabular-nums ${i.invested ? 'font-medium text-primary' : 'text-warning-primary'}`}>{i.invested ? formatNaira(i.invested) : 'No amount'}</td>
+                                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-secondary md:px-6">{i.returnsPaid ? formatNaira(i.returnsPaid) : '—'}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                            <tfoot className="border-t border-secondary bg-secondary font-medium text-primary">
+                              <tr>
+                                <td className="px-4 py-3 md:px-6">Total</td>
+                                <td className="whitespace-nowrap px-4 py-3">{f.landText}</td>
+                                <td className="px-4 py-3 text-right tabular-nums">{f.holdings}</td>
+                                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{formatNaira(f.invested)}</td>
+                                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums md:px-6">{formatNaira(f.returnsPaid || 0)}</td>
+                              </tr>
+                            </tfoot>
+                          </table>
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2 border-t border-secondary px-4 py-3 md:px-6">
+                        <button className={secondaryBtn} onClick={() => onSelectFarm(f.id)}>Open estate</button>
+                        <button className={secondaryBtn} onClick={() => setAddFor(f.id)}>
+                          <UserPlus01 className="size-5 text-fg-quaternary" aria-hidden="true" /> Add farm owner
+                        </button>
+                        <button className="h-10 cursor-pointer px-2 text-sm font-semibold text-tertiary hover:text-secondary" onClick={() => setMergeFrom(f)}>
+                          Merge into another estate…
+                        </button>
+                      </div>
+                    </div>
                   )}
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" onClick={() => onSelectFarm(f.id)}>Open estate</Button>
-                    <Button size="sm" variant="outline" onClick={() => setAddFor(f.id)}><UserPlus /> Add farm owner</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setMergeFrom(f)}><Merge /> Merge into another estate…</Button>
-                  </div>
-                </CardContent>
-              )}
-            </Card>
-          );
-        })}
-        {farms.length === 0 && <p className="text-sm text-muted-foreground">No estates match your search.</p>}
-      </div>
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       <HoldingDialog token={token} open={!!addFor} farmId={addFor || undefined} onClose={() => setAddFor(null)} onSaved={load} />
       <MergeEstateDialog token={token} source={mergeFrom} estates={data.farms} onClose={() => setMergeFrom(null)} onMerged={load} />
