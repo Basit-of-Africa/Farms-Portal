@@ -133,8 +133,13 @@ export function recordAudit(
 
 const CREDENTIAL_LINE = /(Temporary Password:\s*)(<code>)?[^\s<]+(<\/code>)?/gi;
 
+/** Values marked as secrets in emails built by server/emailTemplates.ts */
+const CREDENTIAL_SPAN = /(<span[^>]*data-credential="1"[^>]*>)[^<]*(<\/span>)/gi;
+
 export function redactCredentials(text: string): string {
-  return (text || '').replace(CREDENTIAL_LINE, (_m, label, open, close) => `${label}${open || ''}[redacted]${close || ''}`);
+  return (text || '')
+    .replace(CREDENTIAL_SPAN, (_m, open, close) => `${open}[redacted]${close}`)
+    .replace(CREDENTIAL_LINE, (_m, label, open, close) => `${label}${open || ''}[redacted]${close || ''}`);
 }
 
 export function buildSubjectDataExport(db: PrivacyDb, user: User, ctx: PrivacyContext) {

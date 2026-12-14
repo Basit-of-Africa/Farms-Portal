@@ -14,6 +14,7 @@ import pg from 'pg';
 import { v2 as cloudinary } from 'cloudinary';
 import nodemailer from 'nodemailer';
 import { createServer as createViteServer } from 'vite';
+import { loginDetailsEmail } from './server/emailTemplates';
 import { Firestore } from '@google-cloud/firestore';
 import {
   hashPassword,
@@ -36,7 +37,8 @@ import {
   recordAudit,
   runRetention,
   redactCredentials,
-  Processor
+  Processor,
+  getPrivacySettings
 } from './server/privacy';
 import { normalizeImportRows, farmKeyOf, NormalizedImportRow } from './server/importNormalize';
 import { buildHealthReport, buildOwnershipOverview, landText } from './server/dataHealth';
@@ -3392,7 +3394,7 @@ app.post('/api/financials/upload', requireAuth, (req, res) => {
 });
 
 // Admin command: Manage user creation (Admin only)
-app.post('/api/users/create', requireAuth, (req, res) => {
+app.post('/api/users/create', requireAuth, async (req, res) => {
   const user = (req as any).user as User;
   if (user.role !== UserRole.ADMIN) {
     return res.status(403).json({ error: 'Restricted to super administrators.' });
@@ -3435,11 +3437,16 @@ app.post('/api/users/create', requireAuth, (req, res) => {
   recordAudit(db, user, 'user.created', { req });
   saveDb();
 
-  // Welcome email with login details (same template as bulk imports)
-  sendWelcomeEmail(createdUser, tempPassword, user).catch(err => console.error('Welcome email failed:', err));
+  // Welcome email with login details (same template as bulk imports), sent before replying
+  let emailStatus: string | undefined = 'failed';
+  try {
+    emailStatus = await sendWelcomeEmail(createdUser, tempPassword, user, portalUrl(req));
+  } catch (err) {
+    console.error('Welcome email failed:', err);
+  }
 
   // The temporary password is shown once to the admin (it is also emailed)
-  res.status(201).json({ ...publicUser(createdUser), temporaryPassword: tempPassword });
+  res.status(201).json({ ...publicUser(createdUser), temporaryPassword: tempPassword, emailSent: emailStatus !== 'failed' });
 });
 
 
@@ -3450,23 +3457,35 @@ interface ImportOptions {
   sendWelcomeEmails?: boolean;
   /** Skip rows that exactly duplicate an earlier row */
   skipDuplicateRows?: boolean;
+  /** Portal address for the sign-in link in welcome emails */
+  signInUrl?: string;
 }
 
-function sendWelcomeEmail(createdUser: User, tempPassword: string, sender: User) {
+/** Address of the portal for links in emails: APP_URL, or the address the admin is using. */
+function portalUrl(req?: express.Request): string {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
+  if (req) return `${req.protocol}://${req.get('host')}`;
+  return '';
+}
+
+/** Emails a username and temporary password. Resolves to the delivery status. */
+function sendWelcomeEmail(createdUser: User, tempPassword: string, sender: User, signInUrl: string) {
+  const settings = getSettings();
+  const privacy = getPrivacySettings(settings);
+  const email = loginDetailsEmail({
+    portalName: settings.portalName || 'Adubiaro Farm Portal',
+    name: createdUser.name,
+    username: createdUser.username,
+    tempPassword,
+    signInUrl,
+    contactEmail: privacy.controllerEmail || privacy.dpoEmail || '',
+    hasSignedInBefore: Boolean(createdUser.privacy?.noticeAcknowledgedAt)
+  });
   return dispatchEmail(
     createdUser.email,
-    'Welcome to Adubiaro Farm Estates Portal',
-    `Hello ${createdUser.name},\n\nYour profile has been provisioned on Adubiaro Estates.\nUsername: ${createdUser.username}\nTemporary Password: ${tempPassword}\n\nPlease click the link to configure your dashboard securely.`,
-    `<h3>Welcome to Adubiaro Estates Private Portal</h3>
-     <p>Dear ${createdUser.name},</p>
-     <p>An account has been set up for you on our private investor portal.</p>
-     <table style="padding: 10px; background-color: #F8F4EC; border-radius: 6px; width: 100%;">
-       <tr><td><b>Username:</b></td><td>${createdUser.username}</td></tr>
-       <tr><td><b>Temporary Password:</b></td><td><code>${tempPassword}</code></td></tr>
-       <tr><td><b>Email:</b></td><td>${createdUser.email}</td></tr>
-     </table>
-     <p>You will be asked to choose your own password when you first sign in.</p>
-     <p><a href="${process.env.APP_URL || 'https://ai.studio/build'}" style="background-color:#1B4332;color:white;padding:10px 20px;text-decoration:none;border-radius:4px;display:inline-block;">Sign in</a></p>`,
+    email.subject,
+    email.text,
+    email.html,
     'Welcome Registration',
     {
       senderId: sender.id,
@@ -3481,7 +3500,7 @@ function sendWelcomeEmail(createdUser: User, tempPassword: string, sender: User)
 /** Payout period used for returns paid before an investor was imported. */
 const IMPORTED_ROI_PERIOD = 'To date';
 
-function executeBulkInvestorImport(investors: any[], currentUser: User, options: ImportOptions = {}) {
+async function executeBulkInvestorImport(investors: any[], currentUser: User, options: ImportOptions = {}) {
   const dryRun = !!options.dryRun;
   const sendWelcomeEmails = options.sendWelcomeEmails !== false;
   const { rows, globalWarnings } = normalizeImportRows(
@@ -3513,6 +3532,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     plotsCreatedCount: 0,
     totalInvestment: 0,
     welcomeEmailsSent: 0,
+    welcomeEmailsFailed: 0,
     added: [] as any[],
     errors: [] as { row: number; username?: string; name?: string; error: string }[],
     warnings: [] as { row: number; name?: string; message: string }[],
@@ -3820,11 +3840,11 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
     saveDb();
 
     if (sendWelcomeEmails) {
-      for (const createdUser of usersToAdd) {
-        sendWelcomeEmail(createdUser, tempPasswords.get(createdUser.id) || '(contact your administrator)', currentUser)
-          .catch(err => console.error('Welcome email failed:', err));
-        results.welcomeEmailsSent++;
-      }
+      // Sent before replying, so they are not cut off once the response is sent
+      const outcome = await sendEmailGroup(usersToAdd.map(createdUser => () =>
+        sendWelcomeEmail(createdUser, tempPasswords.get(createdUser.id) || '', currentUser, options.signInUrl || portalUrl())));
+      results.welcomeEmailsSent = outcome.sent;
+      results.welcomeEmailsFailed = outcome.failed;
     }
   }
 
@@ -3832,7 +3852,7 @@ function executeBulkInvestorImport(investors: any[], currentUser: User, options:
 }
 
 // Admin command: Manage bulk user creation (Admin only)
-app.post('/api/admin/users/bulk-upload', requireAuth, (req, res) => {
+app.post('/api/admin/users/bulk-upload', requireAuth, async (req, res) => {
   const currentUser = (req as any).user as User;
   if (currentUser.role !== UserRole.ADMIN) {
     return res.status(403).json({ error: 'Restricted to super administrators.' });
@@ -3843,7 +3863,8 @@ app.post('/api/admin/users/bulk-upload', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'Payload must contain an "investors" array.' });
   }
 
-  const results = executeBulkInvestorImport(investors, currentUser, {
+  const results = await executeBulkInvestorImport(investors, currentUser, {
+    signInUrl: portalUrl(req),
     dryRun: req.body.dryRun === true,
     sendWelcomeEmails: req.body.sendWelcomeEmails !== false,
     skipDuplicateRows: req.body.skipDuplicateRows === true
@@ -3852,7 +3873,7 @@ app.post('/api/admin/users/bulk-upload', requireAuth, (req, res) => {
 });
 
 // New endpoint for bulk-importing users, farm estates, and plot assignments from CSV/JSON parsing
-app.post('/api/import/data', requireAuth, (req, res) => {
+app.post('/api/import/data', requireAuth, async (req, res) => {
   const currentUser = (req as any).user as User;
   if (currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.FARM_MANAGER) {
     return res.status(403).json({ error: 'Restricted to super administrators and managers.' });
@@ -3867,7 +3888,8 @@ app.post('/api/import/data', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'Payload must contain a list of records in "investors", "records", "data", or as a top-level array.' });
   }
 
-  const results = executeBulkInvestorImport(investors, currentUser, {
+  const results = await executeBulkInvestorImport(investors, currentUser, {
+    signInUrl: portalUrl(req),
     dryRun: req.body.dryRun === true,
     sendWelcomeEmails: req.body.sendWelcomeEmails !== false,
     skipDuplicateRows: req.body.skipDuplicateRows === true
@@ -4188,7 +4210,7 @@ app.post('/api/admin/users/:id/update', requireAuth, (req, res) => {
 });
 
 // Admin Route to perform bulk actions on users
-app.post('/api/admin/users/bulk-action', requireAuth, (req, res) => {
+app.post('/api/admin/users/bulk-action', requireAuth, async (req, res) => {
   const currentUser = (req as any).user as User;
   if (currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.FARM_MANAGER) {
     return res.status(403).json({ error: 'Admin or Manager access required' });
@@ -4211,18 +4233,30 @@ app.post('/api/admin/users/bulk-action', requireAuth, (req, res) => {
     if (currentUser.role !== UserRole.ADMIN) {
       return res.status(403).json({ error: 'Only administrators can send login details.' });
     }
-    let sent = 0;
+    const signInUrl = portalUrl(req);
+    const jobs: Array<() => Promise<string | undefined>> = [];
     for (const id of userIds) {
       const target = db.users.find(u => u.id === id);
       if (!target || target.id === currentUser.id || target.isActive === false || target.privacy?.anonymisedAt) continue;
-      const tempPassword = generateTempPassword();
-      setUserPassword(target, tempPassword, true);
-      sendWelcomeEmail(target, tempPassword, currentUser).catch(err => console.error('Login details email failed:', err));
-      sent++;
+      jobs.push(async () => {
+        // Keep the old password until the new one has actually been emailed
+        const previous = { password: target.password, mustChangePassword: target.mustChangePassword, tokenVersion: target.tokenVersion };
+        const tempPassword = generateTempPassword();
+        setUserPassword(target, tempPassword, true);
+        let status: string | undefined = 'failed';
+        try {
+          status = await sendWelcomeEmail(target, tempPassword, currentUser, signInUrl);
+        } catch (err) {
+          console.error('Login details email failed:', err);
+        }
+        if (status === 'failed') Object.assign(target, previous);
+        return status;
+      });
     }
-    recordAudit(db, currentUser, 'user.login_details_sent', { details: `count=${sent}`, req });
+    const { sent, failed } = await sendEmailGroup(jobs);
+    recordAudit(db, currentUser, 'user.login_details_sent', { details: `sent=${sent}; failed=${failed}`, req });
     saveDb();
-    return res.json({ success: true, count: sent, previousStates: [] });
+    return res.json({ success: true, count: sent, failed, previousStates: [] });
   }
 
   if (action === 'update-role' && currentUser.role !== UserRole.ADMIN && value !== UserRole.INVESTOR) {

@@ -204,7 +204,9 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
                 {result.usersCreatedCount} new account(s), {result.farmsCreatedCount} new farm(s), {result.plotsCreatedCount} plot(s).
               </p>
               <p>
-                {result.welcomeEmailsSent > 0
+                {result.welcomeEmailsFailed > 0
+                  ? `Login details were emailed to ${result.welcomeEmailsSent} new investor(s). ${result.welcomeEmailsFailed} email(s) could not be sent; use "Send login details" on the Investors page to try again.`
+                  : result.welcomeEmailsSent > 0
                   ? `Login details were emailed to ${result.welcomeEmailsSent} new investor(s).`
                   : 'No emails were sent. When you are ready, select investors under Investors and choose "Send login details".'}
               </p>
