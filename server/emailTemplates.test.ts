@@ -50,3 +50,20 @@ test('stored copies of the email hide the password', () => {
   assert.ok(!redactCredentials(e.text).includes('Tq8-mWz4-Kp2r'));
   assert.ok(redactCredentials(e.html).includes('[redacted]'));
 });
+
+test('payout notice lists every payout and escapes names', async () => {
+  const { payoutNoticeEmail } = await import('./emailTemplates');
+  const e = payoutNoticeEmail({
+    portalName: 'Test Portal',
+    name: 'Ada <b>Obi</b>',
+    items: [
+      { label: 'Q1 2027 · North, A-01', amount: 130000, status: 'pending', date: '2027-03-28' },
+      { label: 'Q4 2026 · North, A-01', amount: 120000, status: 'paid', date: '2026-12-28' }
+    ],
+    portalUrl: 'https://portal.example'
+  });
+  assert.equal(e.subject, '2 payouts recorded for you');
+  assert.match(e.text, /₦130,000, due 28 March 2027/);
+  assert.match(e.text, /₦120,000, paid 28 December 2026/);
+  assert.ok(!e.html.includes('<b>Obi</b>'));
+});

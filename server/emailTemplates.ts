@@ -167,3 +167,53 @@ export function loginDetailsEmail(i: LoginDetailsInput): { subject: string; html
     text
   };
 }
+
+export interface PayoutNoticeItem {
+  label: string; // e.g. "Q1 2027 · Adubiaro Estate, A-01"
+  amount: number;
+  status: string; // paid | pending | overdue | partial
+  date: string; // YYYY-MM-DD
+}
+
+const naira = (n: number) => `₦${Number(n || 0).toLocaleString('en-NG')}`;
+const longDate = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+};
+
+/** One email to an investor listing payouts added or changed for them. */
+export function payoutNoticeEmail(i: {
+  portalName: string;
+  name: string;
+  items: PayoutNoticeItem[];
+  portalUrl: string;
+  contactEmail?: string;
+}): { subject: string; html: string; text: string } {
+  const firstName = (i.name || '').trim().split(/\s+/)[0] || 'there';
+  const one = i.items.length === 1;
+  const describe = (it: PayoutNoticeItem) =>
+    it.status === 'paid'
+      ? `${naira(it.amount)}, paid ${longDate(it.date)}`
+      : `${naira(it.amount)}, ${it.status === 'overdue' ? 'was due' : 'due'} ${longDate(it.date)}`;
+
+  const { html, text } = renderEmail({
+    portalName: i.portalName,
+    preheader: one ? `${i.items[0].label}: ${describe(i.items[0])}` : `${i.items.length} payouts have been recorded for you.`,
+    heading: one ? 'A payout has been recorded for you' : `${i.items.length} payouts have been recorded for you`,
+    intro: [`Hello ${firstName},`, `We have recorded the following ${one ? 'payout' : 'payouts'} on the ${i.portalName}.`],
+    details: i.items.map(it => ({ label: it.label, value: describe(it) })),
+    button: i.portalUrl ? { label: 'See your payouts', url: i.portalUrl } : undefined,
+    outro: [
+      i.contactEmail
+        ? `If anything here doesn't look right, contact us at ${i.contactEmail}.`
+        : `If anything here doesn't look right, reply to this email.`
+    ],
+    footer: `${i.portalName}. You are receiving this because you own a farm on the portal.`
+  });
+
+  return {
+    subject: one ? `Payout recorded: ${i.items[0].label}` : `${i.items.length} payouts recorded for you`,
+    html,
+    text
+  };
+}

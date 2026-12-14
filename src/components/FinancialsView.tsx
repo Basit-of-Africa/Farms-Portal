@@ -4,29 +4,30 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { 
-  DollarSign, 
-  TrendingUp, 
-  CheckCircle, 
-  AlertTriangle, 
-  HelpCircle, 
-  Calendar,
-  Layers,
-  ArrowRight,
-  Download,
-  FileDown
-} from 'lucide-react';
-import { ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
+import { AlertTriangle, Download01, File06, Upload01 } from '@untitledui/icons';
+import PayoutImportDialog from './PayoutImportDialog';
 import { ColumnDef } from '@tanstack/react-table';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
 import { DataTable } from './ui/data-table';
-import { formatNaira, useIsDark, chartTheme } from '../lib/utils';
-import { User, FinancialStatus } from '../types';
+import { formatNaira } from '../lib/utils';
+import { User } from '../types';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { toast } from './ui/sonner';
+import { PageTitle } from './ui/summary';
+import { BadgeWithDot } from '@/components/base/badges/badges';
+import {
+  Card,
+  EmptyNote,
+  MetricCard,
+  PeriodPayoutsChart,
+  PeriodReturnChart,
+  Segmented,
+  SplitBar,
+  compactNaira,
+  percent,
+  type Change,
+  type PeriodPoint
+} from './dashboard/kit';
 
 const periodOrder: Record<string, number> = {
   'Q1': 1, 'Q2': 2, 'Q3': 3, 'Q4': 4,
@@ -35,29 +36,26 @@ const periodOrder: Record<string, number> = {
   'JAN': 1, 'FEB': 2, 'MAR': 3, 'APR': 4, 'JUN': 6, 'JUL': 7, 'AUG': 8, 'SEP': 9, 'OCT': 10, 'NOV': 11, 'DEC': 12
 };
 
-/** Hover tooltip: text uses text colours, the swatch carries the series colour. */
-const ChartTooltip = ({ active, payload, label, format }: any) => {
-  if (!active || !payload?.length) return null;
-  const p = payload[0];
-  return (
-    <div className="rounded-lg border border-border bg-popover px-3 py-2 text-sm shadow-lg">
-      <p className="font-semibold text-foreground">{label}</p>
-      <p className="mt-0.5 flex items-center gap-2 text-muted-foreground">
-        <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: p.color || p.stroke || p.fill }} />
-        {p.name}: <span className="font-semibold text-foreground">{format(p.value)}</span>
-      </p>
-    </div>
-  );
+const STATUS: Record<string, { label: string; color: 'success' | 'warning' | 'error' }> = {
+  paid: { label: 'Paid', color: 'success' },
+  pending: { label: 'Pending', color: 'warning' },
+  partial: { label: 'Part paid', color: 'warning' },
+  overdue: { label: 'Overdue', color: 'error' }
 };
 
-const compactNaira = (v: number) => `₦${v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'k' : v}`;
+const change = (current: number, previous: number): Change => ({
+  current,
+  previous,
+  percent: previous > 0 ? Math.round(((current - previous) / previous) * 1000) / 10 : null
+});
 
-const STATUS: Record<string, { label: string; variant: 'success' | 'warning' | 'destructive' | 'default' | 'muted' }> = {
-  paid: { label: 'Paid', variant: 'success' },
-  pending: { label: 'Pending', variant: 'warning' },
-  overdue: { label: 'Overdue', variant: 'destructive' },
-  partial: { label: 'Part paid', variant: 'default' }
+const shortDateYear = (iso: string) => {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 };
+
+const secondaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer';
+const primaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-3.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer';
 
 interface FinancialsViewProps {
   user: User;
@@ -66,11 +64,13 @@ interface FinancialsViewProps {
 }
 
 export default function FinancialsView({ user, token, refreshSignal }: FinancialsViewProps) {
-  const dark = useIsDark();
-  const ct = chartTheme(dark);
   const [financials, setFinancials] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [chartView, setChartView] = useState<'amount' | 'return'>('amount');
+  const [importOpen, setImportOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'pending' | 'overdue'>('all');
+  const isAdmin = user.role === 'admin';
 
   const fetchFinancials = async () => {
     try {
@@ -106,59 +106,94 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
 
   if (error) {
     return (
-      <Card className="p-6 border-destructive/40">
-        <h3 className="font-bold text-destructive flex items-center gap-2"><AlertTriangle className="h-5 w-5" /> We could not load payouts</h3>
-        <p className="text-sm text-muted-foreground mt-2">{error}</p>
+      <Card>
+        <div role="alert" className="flex gap-3">
+          <AlertTriangle className="size-5 shrink-0 text-fg-error-primary" aria-hidden="true" />
+          <div>
+            <h2 className="text-sm font-semibold text-primary">We could not load payouts</h2>
+            <p className="mt-1 text-sm text-tertiary">{error}</p>
+            <button onClick={fetchFinancials} className={`${secondaryBtn} mt-3`}>Try again</button>
+          </div>
+        </div>
       </Card>
     );
   }
 
-  // Math summary stats
-  const totalPaid = financials.filter(f => f.status === 'paid').reduce((s, f) => s + f.payoutAmount, 0);
-  const totalPending = financials.filter(f => f.status === 'pending').reduce((s, f) => s + f.payoutAmount, 0);
-  const totalRoiCombined = financials.reduce((sum, f) => sum + (f.roiPercentage || 0), 0);
-  const avgRoi = financials.length > 0 ? (totalRoiCombined / financials.length) : 0;
+  const today = new Date().toISOString().slice(0, 10);
+  // "Paid to date" totals imported from a spreadsheet carry the import date,
+  // so they count in totals but not in any one period or average.
+  const isLumpSum = (f: any) => String(f.period || '').toLowerCase() === 'to date';
+  // An unpaid payout whose date has passed is overdue, even if it was saved as pending
+  const statusOf = (f: any): string =>
+    f.status === 'paid' ? 'paid' : f.status === 'overdue' || (f.payoutDate && f.payoutDate < today) ? 'overdue' : f.status === 'partial' ? 'partial' : 'pending';
+  const amountOf = (f: any) => Number(f.payoutAmount) || 0;
+  const sum = (list: any[]) => list.reduce((s, f) => s + amountOf(f), 0);
 
-  // Process data for charts
-  const aggregatedMap: Record<string, { label: string; payout: number; roi: number; count: number; sortKey: number }> = {};
-  financials.forEach(f => {
-    const yearVal = parseInt(f.year) || 2026;
-    const p = String(f.period).toUpperCase();
-    const order = periodOrder[p] || 0;
-    const key = `${yearVal}-${p}`;
-    const label = `${f.period} ${f.year}`;
+  const paidList = financials.filter(f => statusOf(f) === 'paid');
+  const overdueList = financials.filter(f => statusOf(f) === 'overdue');
+  const upcomingList = financials.filter(f => statusOf(f) === 'pending' || statusOf(f) === 'partial');
+  const totalPaid = sum(paidList);
+  const totalOverdue = sum(overdueList);
+  const totalPending = sum(upcomingList) + totalOverdue; // everything not yet paid
+  const roiRecords = financials.filter(f => !isLumpSum(f) && Number(f.roiPercentage) > 0);
+  const avgRoi = roiRecords.length ? roiRecords.reduce((s, f) => s + Number(f.roiPercentage), 0) / roiRecords.length : 0;
 
-    if (!aggregatedMap[key]) {
-      aggregatedMap[key] = {
-        label,
-        payout: 0,
-        roi: 0,
-        count: 0,
-        sortKey: yearVal * 100 + order
-      };
-    }
-    
-    aggregatedMap[key].payout += (f.payoutAmount || 0);
-    aggregatedMap[key].roi += (f.roiPercentage || 0);
-    aggregatedMap[key].count += 1;
-  });
+  // Paid in the last 90 days against the 90 days before
+  const dayMs = 86400000;
+  const now = Date.now();
+  const paidBetween = (from: number, to: number) =>
+    sum(paidList.filter(f => !isLumpSum(f)).filter(f => { const t = new Date(f.payoutDate).getTime(); return t > from && t <= to; }));
+  const paidTrend = change(paidBetween(now - 90 * dayMs, now), paidBetween(now - 180 * dayMs, now - 90 * dayMs));
 
-  const chartData = Object.values(aggregatedMap)
-    .sort((a, b) => a.sortKey - b.sortKey)
-    .map(item => ({
-      label: item.label,
-      payout: item.payout,
-      roi: item.count > 0 ? Number((item.roi / item.count).toFixed(1)) : 0,
-    }));
+  // One point per period, oldest first
+  const periodMap = new Map<string, PeriodPoint & { sortKey: number; roiSum: number; roiCount: number }>();
+  for (const f of financials) {
+    if (isLumpSum(f)) continue;
+    const year = parseInt(f.year) || 0;
+    const period = String(f.period).toUpperCase();
+    const key = `${year}-${period}`;
+    const point = periodMap.get(key) || { label: `${f.period} ${f.year}`, paid: 0, scheduled: 0, roi: null, sortKey: year * 100 + (periodOrder[period] || 0), roiSum: 0, roiCount: 0 };
+    if (statusOf(f) === 'paid') point.paid += amountOf(f);
+    else point.scheduled += amountOf(f);
+    if (Number(f.roiPercentage) > 0) { point.roiSum += Number(f.roiPercentage); point.roiCount += 1; }
+    periodMap.set(key, point);
+  }
+  const periods: PeriodPoint[] = Array.from(periodMap.values())
+    .sort((x, y) => x.sortKey - y.sortKey)
+    .map(p => ({ label: p.label, paid: p.paid, scheduled: p.scheduled, roi: p.roiCount ? Math.round((p.roiSum / p.roiCount) * 10) / 10 : null }));
+  const lumpSumTotal = sum(financials.filter(f => isLumpSum(f) && statusOf(f) === 'paid'));
 
-  let cumulativeSum = 0;
-  const trendData = chartData.map(item => {
-    cumulativeSum += item.payout;
-    return {
-      ...item,
-      cumulativePayout: cumulativeSum
-    };
-  });
+  // Still to pay, grouped by due date (overdue first)
+  type DueGroup = { date: string; amount: number; count: number; overdue: boolean; names: Set<string> };
+  const dueMap = new Map<string, DueGroup>();
+  for (const f of [...overdueList, ...upcomingList]) {
+    const key = f.payoutDate || 'none';
+    const g = dueMap.get(key) || { date: f.payoutDate, amount: 0, count: 0, overdue: false, names: new Set<string>() };
+    g.amount += amountOf(f);
+    g.count += 1;
+    g.overdue = g.overdue || statusOf(f) === 'overdue';
+    g.names.add(isAdmin ? f.investorName || '' : f.farmName || '');
+    dueMap.set(key, g);
+  }
+  const dueGroups = [...dueMap.values()].sort((x, y) => (x.date || '9999').localeCompare(y.date || '9999'));
+  const nextDue = dueGroups.find(g => !g.overdue);
+
+  // Paid by estate
+  const estateMap = new Map<string, { id: string; label: string; value: number; count: number }>();
+  for (const f of paidList) {
+    const name = f.farmName || 'No estate';
+    const e = estateMap.get(name) || { id: name, label: name, value: 0, count: 0 };
+    e.value += amountOf(f);
+    e.count += 1;
+    estateMap.set(name, e);
+  }
+  const byEstate = [...estateMap.values()].map(e => ({ ...e, detail: `${e.count} ${e.count === 1 ? 'payout' : 'payouts'}` }));
+
+  const statusCounts: Record<string, number> = { all: financials.length, paid: paidList.length, pending: upcomingList.length, overdue: overdueList.length };
+  // Newest first; column headers can still re-sort
+  const tableRows = (statusFilter === 'all' ? financials : financials.filter(f => (statusFilter === 'pending' ? ['pending', 'partial'].includes(statusOf(f)) : statusOf(f) === statusFilter)))
+    .slice()
+    .sort((x, y) => String(y.payoutDate || '').localeCompare(String(x.payoutDate || '')));
 
   const handleExportToCSV = () => {
     if (financials.length === 0) return;
@@ -264,7 +299,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
       doc.setFontSize(8);
       doc.setTextColor(100, 100, 100);
       doc.text(`Paid to date: NGN ${totalPaid.toLocaleString()}`, 125, 54);
-      doc.text(`Pending: NGN ${totalPending.toLocaleString()}`, 125, 59);
+      doc.text(`Still to pay: NGN ${totalPending.toLocaleString()}`, 125, 59);
       doc.text(`Average return: ${avgRoi.toFixed(1)}%`, 125, 64);
 
       // 4. Line divider
@@ -352,107 +387,174 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
   };
 
   const columns: ColumnDef<any>[] = [
-    { id: 'period', header: 'Period', accessorFn: f => (parseInt(f.year) || 0) * 100 + (periodOrder[String(f.period).toUpperCase()] || 0), cell: ({ row }) => <span className="font-semibold whitespace-nowrap">{row.original.period} {row.original.year}</span> },
-    ...(user.role === 'admin' ? [{ accessorKey: 'investorName', header: 'Investor' } as ColumnDef<any>] : []),
-    { accessorKey: 'plotNumber', header: 'Plot', cell: ({ getValue }) => <span className="text-xs whitespace-nowrap">{getValue() as string}</span> },
-    { accessorKey: 'cropType', header: 'Crop' },
-    { accessorKey: 'payoutAmount', header: 'Payout', cell: ({ getValue }) => <span className="font-semibold whitespace-nowrap">{formatNaira(getValue() as number)}</span> },
-    { accessorKey: 'roiPercentage', header: 'Return', cell: ({ getValue }) => <span className="whitespace-nowrap">{getValue() as number}%</span> },
-    { accessorKey: 'payoutDate', header: 'Payout date', cell: ({ getValue }) => <span className="whitespace-nowrap">{getValue() ? new Date(getValue() as string).toLocaleDateString() : '—'}</span> },
     {
-      accessorKey: 'status',
+      id: 'period',
+      header: 'Period',
+      accessorFn: f => (parseInt(f.year) || 0) * 100 + (periodOrder[String(f.period).toUpperCase()] || 0),
+      cell: ({ row }) => <span className="font-medium text-primary whitespace-nowrap">{isLumpSum(row.original) ? 'Paid before the portal' : `${row.original.period} ${row.original.year}`}</span>
+    },
+    ...(isAdmin ? [{ accessorKey: 'investorName', header: 'Investor', cell: ({ getValue }: any) => <span className="whitespace-nowrap text-primary">{getValue()}</span> } as ColumnDef<any>] : []),
+    {
+      id: 'farm',
+      header: 'Farm',
+      accessorFn: f => `${f.farmName || ''} ${f.plotNumber || ''}`,
+      cell: ({ row }) => (
+        <span className="block whitespace-nowrap">
+          <span className="block text-primary">{row.original.farmName || '—'}</span>
+          <span className="block text-xs text-tertiary">{[row.original.plotNumber, row.original.cropType].filter(Boolean).join(' · ')}</span>
+        </span>
+      )
+    },
+    { accessorKey: 'payoutAmount', header: () => <span className="block text-right">Amount</span>, cell: ({ getValue }) => <span className="block text-right font-medium text-primary tabular-nums whitespace-nowrap">{formatNaira(getValue() as number)}</span> },
+    { accessorKey: 'roiPercentage', header: () => <span className="block text-right">Return</span>, cell: ({ getValue }) => <span className="block text-right tabular-nums">{Number(getValue()) ? `${getValue()}%` : '—'}</span> },
+    { accessorKey: 'payoutDate', header: 'Date', cell: ({ getValue }) => <span className="whitespace-nowrap">{getValue() ? shortDateYear(getValue() as string) : '—'}</span> },
+    {
+      id: 'status',
       header: 'Status',
+      accessorFn: f => statusOf(f),
       cell: ({ getValue }) => {
-        const st = STATUS[getValue() as string] || { label: String(getValue()), variant: 'muted' as const };
-        return <Badge variant={st.variant}>{st.label}</Badge>;
+        const st = STATUS[getValue() as string] || STATUS.pending;
+        return <BadgeWithDot type="modern" size="sm" color={st.color}>{st.label}</BadgeWithDot>;
       }
     },
-    { accessorKey: 'notes', header: 'Notes', enableSorting: false, cell: ({ getValue }) => <span className="block max-w-[260px] whitespace-normal text-muted-foreground">{(getValue() as string) || '—'}</span> }
+    { accessorKey: 'notes', header: 'Note', enableSorting: false, cell: ({ getValue }) => <span className="block max-w-[240px] whitespace-normal text-tertiary">{(getValue() as string) || '—'}</span> }
   ];
-
-  const axisProps = { stroke: ct.axis, fontSize: 12, tickLine: false, axisLine: false };
 
   return (
     <div id="financials-stage" className="flex flex-col gap-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h1 className="font-bold text-2xl text-foreground">Payouts</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {user.role === 'admin' ? 'Returns paid and due to investors, by period.' : 'The returns paid and due to you, by period.'}
-          </p>
-        </div>
-        {financials.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={handleExportToCSV}><Download /> Download CSV</Button>
-            <Button onClick={handleExportToPDF}><FileDown /> Download PDF statement</Button>
-          </div>
+      {isAdmin && <PayoutImportDialog open={importOpen} onOpenChange={setImportOpen} token={token} onImported={fetchFinancials} />}
+      <PageTitle
+        title="Payouts"
+        subtitle={isAdmin ? 'Returns paid and due to investors.' : 'The returns paid and due to you.'}
+        actions={(isAdmin || financials.length > 0) && (
+          <>
+            {isAdmin && (
+              <button onClick={() => setImportOpen(true)} className={secondaryBtn}>
+                <Upload01 className="size-5 text-fg-quaternary" aria-hidden="true" /> Import payouts
+              </button>
+            )}
+            {financials.length > 0 && <>
+            <button onClick={handleExportToCSV} className={secondaryBtn}>
+              <Download01 className="size-5 text-fg-quaternary" aria-hidden="true" /> Download CSV
+            </button>
+            <button onClick={handleExportToPDF} className={primaryBtn}>
+              <File06 className="size-5" aria-hidden="true" /> PDF statement
+            </button>
+            </>}
+          </>
         )}
-      </div>
+      />
 
-      <section aria-label="Payout summary" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {[
-          { icon: DollarSign, label: 'Paid to date', value: formatNaira(totalPaid) },
-          { icon: Calendar, label: 'Pending', value: formatNaira(totalPending) },
-          { icon: TrendingUp, label: 'Average return', value: `${avgRoi.toFixed(1)}%` },
-          { icon: Layers, label: 'Payout records', value: financials.length }
-        ].map(s => (
-          <Card key={s.label} className="p-5 flex items-center gap-4">
-            <div className="p-3 rounded-xl bg-brand-solid/10 text-brand-secondary"><s.icon className="h-6 w-6" aria-hidden="true" /></div>
-            <div>
-              <div className="text-sm text-muted-foreground">{s.label}</div>
-              <div className="text-xl font-bold text-foreground mt-0.5">{s.value}</div>
-            </div>
-          </Card>
-        ))}
+      <section aria-label="Payout summary" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <MetricCard
+          label="Paid to date"
+          value={compactNaira(totalPaid)}
+          trend={paidTrend}
+          trendLabel="vs previous 90 days"
+          footnote={`${paidList.length} ${paidList.length === 1 ? 'payout' : 'payouts'}`}
+        />
+        <MetricCard
+          label="Still to pay"
+          value={compactNaira(totalPending)}
+          tone={totalPending > 0 ? 'warning' : undefined}
+          footnote={nextDue ? `Next on ${shortDateYear(nextDue.date)}` : totalPending > 0 ? 'All of it is overdue' : 'Nothing scheduled'}
+        />
+        <MetricCard
+          label="Overdue"
+          value={compactNaira(totalOverdue)}
+          tone={totalOverdue > 0 ? 'error' : undefined}
+          footnote={overdueList.length ? `${overdueList.length} ${overdueList.length === 1 ? 'payout' : 'payouts'} past the due date` : 'Nothing overdue'}
+        />
+        <MetricCard
+          label="Average return"
+          value={avgRoi ? percent(avgRoi / 100) : '—'}
+          footnote={periods.length ? `Per payout, across ${periods.length} ${periods.length === 1 ? 'period' : 'periods'}` : undefined}
+        />
       </section>
 
       {financials.length > 0 && (
-        <div id="financials-charts" className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Payouts by period</CardTitle>
-              <CardDescription>Total paid or due in each period (₦)</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid vertical={false} stroke={ct.grid} />
-                    <XAxis dataKey="label" {...axisProps} />
-                    <YAxis {...axisProps} width={56} tickFormatter={compactNaira} />
-                    <Tooltip cursor={{ fill: ct.grid, opacity: 0.5 }} content={<ChartTooltip format={formatNaira} />} />
-                    <Bar dataKey="payout" name="Payout" fill={ct.series} radius={[4, 4, 0, 0]} maxBarSize={36} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
+        <div id="financials-charts" className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+          <Card
+            className="xl:col-span-2"
+            title={chartView === 'amount' ? 'Payouts by period' : 'Average return by period'}
+            subtitle={chartView === 'amount'
+              ? (lumpSumTotal > 0 ? `Excludes ${compactNaira(lumpSumTotal)} paid before the portal` : 'Paid and still to pay in each period')
+              : 'Return on the amount invested, averaged over the payouts in each period'}
+            action={
+              <Segmented<'amount' | 'return'>
+                label="Chart"
+                value={chartView}
+                onChange={setChartView}
+                options={[{ value: 'amount', label: 'Amount' }, { value: 'return', label: 'Return' }]}
+              />
+            }
+          >
+            {periods.length === 0 ? (
+              <EmptyNote>No payouts by period yet.</EmptyNote>
+            ) : chartView === 'amount' ? (
+              <PeriodPayoutsChart data={periods} />
+            ) : (
+              <PeriodReturnChart data={periods} />
+            )}
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Average return by period</CardTitle>
-              <CardDescription>Return on investment for each period (%)</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                    <CartesianGrid vertical={false} stroke={ct.grid} />
-                    <XAxis dataKey="label" {...axisProps} />
-                    <YAxis {...axisProps} width={44} tickFormatter={v => `${v}%`} />
-                    <Tooltip cursor={{ stroke: ct.axis, strokeDasharray: '3 3' }} content={<ChartTooltip format={(v: number) => `${v}%`} />} />
-                    <Line type="monotone" dataKey="roi" name="Average return" stroke={ct.series} strokeWidth={2} dot={{ r: 4, strokeWidth: 2, fill: ct.surface }} activeDot={{ r: 6, stroke: ct.surface, strokeWidth: 2 }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
+          <div className="flex min-w-0 flex-col gap-6">
+            <Card title="Still to pay" subtitle={dueGroups.length ? `${compactNaira(totalPending)} on ${dueGroups.length} ${dueGroups.length === 1 ? 'date' : 'dates'}` : undefined} bodyClassName="p-0 md:p-0">
+              {dueGroups.length === 0 ? (
+                <EmptyNote>Nothing left to pay.</EmptyNote>
+              ) : (
+                <ul className="divide-y divide-secondary">
+                  {dueGroups.slice(0, 5).map(g => {
+                    const names = [...g.names].filter(Boolean);
+                    return (
+                      <li key={g.date || 'none'} className="flex items-center justify-between gap-3 px-4 py-3.5 md:px-6">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-primary">{g.date ? shortDateYear(g.date) : 'No date set'}</p>
+                          <p className="truncate text-sm text-tertiary">
+                            {g.count} {g.count === 1 ? 'payout' : 'payouts'}
+                            {names.length ? ` · ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="text-sm font-semibold text-primary tabular-nums">{formatNaira(g.amount)}</span>
+                          <BadgeWithDot type="modern" size="sm" color={g.overdue ? 'error' : 'warning'}>{g.overdue ? 'Overdue' : 'Pending'}</BadgeWithDot>
+                        </div>
+                      </li>
+                    );
+                  })}
+                  {dueGroups.length > 5 && (
+                    <li className="px-4 py-3 text-sm text-tertiary md:px-6">And {dueGroups.length - 5} more {dueGroups.length - 5 === 1 ? 'date' : 'dates'} in the table below.</li>
+                  )}
+                </ul>
+              )}
+            </Card>
+
+            {byEstate.length > 0 && (
+              <Card title="Paid by estate" subtitle={`${compactNaira(totalPaid)} in total`}>
+                <SplitBar items={byEstate} />
+              </Card>
+            )}
+          </div>
         </div>
       )}
 
-      <section aria-labelledby="payout-table-heading" className="flex flex-col gap-3">
-        <h2 id="payout-table-heading" className="font-bold text-lg">All payouts</h2>
-        <DataTable columns={columns} data={financials} searchPlaceholder="Search payouts…" emptyMessage="No payouts have been recorded yet." />
+      <section aria-labelledby="payout-table-heading" className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="payout-table-heading" className="text-lg font-semibold text-primary">All payouts</h2>
+            <p className="text-sm text-tertiary">{tableRows.length} of {financials.length} shown</p>
+          </div>
+          <Segmented<'all' | 'paid' | 'pending' | 'overdue'>
+            label="Filter by status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={(['all', 'paid', 'pending', 'overdue'] as const).map(v => ({
+              value: v,
+              label: <>{v === 'all' ? 'All' : STATUS[v].label}<span className="text-xs font-medium text-tertiary tabular-nums">{statusCounts[v]}</span></>
+            }))}
+          />
+        </div>
+        <DataTable columns={columns} data={tableRows} searchPlaceholder={isAdmin ? 'Search by investor, farm or period…' : 'Search by farm or period…'} emptyMessage={statusFilter === 'all' ? 'No payouts have been recorded yet.' : `No ${STATUS[statusFilter].label.toLowerCase()} payouts.`} />
       </section>
     </div>
   );

@@ -14,7 +14,7 @@ import pg from 'pg';
 import { v2 as cloudinary } from 'cloudinary';
 import nodemailer from 'nodemailer';
 import { createServer as createViteServer } from 'vite';
-import { loginDetailsEmail } from './server/emailTemplates';
+import { loginDetailsEmail, payoutNoticeEmail } from './server/emailTemplates';
 import { Firestore } from '@google-cloud/firestore';
 import {
   hashPassword,
@@ -44,6 +44,7 @@ import { normalizeImportRows, farmKeyOf, NormalizedImportRow } from './server/im
 import { buildHealthReport, buildOwnershipOverview, landText } from './server/dataHealth';
 import { registerHoldingRoutes, registerEstateMergeRoute } from './server/holdings';
 import { adminAnalytics, investorAnalytics } from './server/dashboardAnalytics';
+import { planPayoutImport } from './server/payoutImport';
 import {
   User,
   UserRole,
@@ -3401,6 +3402,101 @@ app.post('/api/financials/upload', requireAuth, (req, res) => {
   }
 
   res.status(201).json(newFin);
+});
+
+// Payouts from a spreadsheet (admin only). With apply=false nothing is saved:
+// the reply is a row-by-row plan for the admin to review. With apply=true the
+// plan is worked out again and only the rows without problems are saved.
+app.post('/api/financials/import', requireAuth, async (req, res) => {
+  const user = (req as any).user as User;
+  if (user.role !== UserRole.ADMIN) {
+    return res.status(403).json({ error: 'Only administrators can import payouts.' });
+  }
+  const csv = typeof req.body?.csv === 'string' ? req.body.csv : '';
+  if (!csv.trim()) return res.status(400).json({ error: 'The file is empty.' });
+  if (csv.length > 2_000_000) return res.status(400).json({ error: 'The file is too large. Split it into smaller files of a few thousand rows.' });
+
+  const settings = getSettings();
+  const plan = planPayoutImport(
+    csv,
+    { farms: db.farms, plots: db.plots, holdings: db.investorPlots, users: db.users, payouts: db.financials },
+    { minimumRoi: Number(settings.minimumPayoutRoi) || 0 }
+  );
+  if (!req.body?.apply) return res.json(plan);
+
+  if (plan.missingColumns.length) return res.status(400).json({ error: `The file is missing columns: ${plan.missingColumns.join(', ')}.` });
+
+  const stamp = Date.now();
+  const touched: { row: (typeof plan.rows)[number]; id: string }[] = [];
+  plan.rows.forEach((row, i) => {
+    if (!row.record) return;
+    if (row.action === 'add') {
+      const fin: FinancialSummary = {
+        id: `fin-${stamp}-${i}`,
+        uploadedBy: user.id,
+        ...row.record,
+        status: row.record.status as FinancialStatus
+      };
+      db.financials.push(fin);
+      touched.push({ row, id: fin.id });
+    } else if (row.action === 'update' && row.existingId) {
+      const fin = db.financials.find(f => f.id === row.existingId);
+      if (!fin) return;
+      Object.assign(fin, { ...row.record, status: row.record.status as FinancialStatus });
+      touched.push({ row, id: fin.id });
+    }
+  });
+  const added = touched.filter(t => t.row.action === 'add').length;
+  const updated = touched.length - added;
+  if (touched.length) {
+    recordAudit(db, user, 'financial.imported', { details: `${added} added, ${updated} updated from a spreadsheet`, req });
+    saveDb();
+  }
+
+  // One email per investor listing their new or changed payouts, sent before replying
+  let emailResult = { sent: 0, failed: 0 };
+  if (req.body?.emailInvestors && touched.length) {
+    const privacy = getPrivacySettings(settings);
+    const portalName = settings.portalName || 'Adubiaro Farm Portal';
+    const byInvestor = new Map<string, typeof touched>();
+    for (const t of touched) {
+      if (!t.row.investorId) continue;
+      byInvestor.set(t.row.investorId, [...(byInvestor.get(t.row.investorId) || []), t]);
+    }
+    emailResult = await sendEmailGroup([...byInvestor.entries()].flatMap(([investorId, list]) => {
+      const investor = db.users.find(u => u.id === investorId && u.isActive !== false);
+      if (!investor?.email) return [];
+      const email = payoutNoticeEmail({
+        portalName,
+        name: investor.name,
+        items: list.map(({ row }) => ({
+          label: `${row.record!.period === 'annual' ? `${row.record!.year} annual` : `${row.record!.period} ${row.record!.year}`} · ${[row.farmName, row.plotNumber].filter(Boolean).join(', ')}`,
+          amount: row.record!.payoutAmount,
+          status: row.record!.status,
+          date: row.record!.payoutDate
+        })),
+        portalUrl: portalUrl(req),
+        contactEmail: privacy.controllerEmail || privacy.dpoEmail || ''
+      });
+      const first = list[0];
+      return [() => dispatchEmail(investor.email, email.subject, email.text, email.html, 'Financial Addition', {
+        senderId: user.id,
+        recipientId: investor.id,
+        farmId: db.plots.find(p => p.id === first.row.plotId)?.farmId,
+        relatedType: 'financial',
+        relatedId: first.id
+      })];
+    }));
+  }
+
+  res.json({
+    added,
+    updated,
+    unchanged: plan.counts.unchanged,
+    skipped: plan.counts.error,
+    emailsSent: emailResult.sent,
+    emailsFailed: emailResult.failed
+  });
 });
 
 // Admin command: Manage user creation (Admin only)
