@@ -4088,6 +4088,49 @@ app.get('/api/admin/users', requireAuth, (req, res) => {
   res.json(db.users);
 });
 
+// Per-investor figures for the Investors page: capital, returns and where each person is invested.
+// Uses the same rules as the investor profile (a payout on a plot counts for that plot's holders).
+app.get('/api/admin/users/insights', requireAuth, (req, res) => {
+  const user = (req as any).user as User;
+  if (user.role !== UserRole.ADMIN && user.role !== UserRole.FARM_MANAGER) {
+    return res.status(403).json({ error: 'Admin or Manager access required' });
+  }
+  const allowed = user.role === UserRole.FARM_MANAGER ? investorIdsForManager(user.id) : null;
+  const today = new Date().toISOString().split('T')[0];
+  const plotsById = new Map(db.plots.map(p => [p.id, p]));
+  const farmsById = new Map(db.farms.map(f => [f.id, f]));
+  const payoutsByPlot = new Map<string, FinancialSummary[]>();
+  for (const fin of db.financials) {
+    if (!payoutsByPlot.has(fin.plotId)) payoutsByPlot.set(fin.plotId, []);
+    payoutsByPlot.get(fin.plotId)!.push(fin);
+  }
+
+  const byInvestor: Record<string, {
+    invested: number; returnsPaid: number; toPay: number; overdue: number;
+    farms: number; estates: string[]; since: string | null;
+  }> = {};
+  for (const ip of db.investorPlots) {
+    if (ip.isActive === false) continue;
+    if (allowed && !allowed.has(ip.investorId)) continue;
+    const row = byInvestor[ip.investorId] ||= { invested: 0, returnsPaid: 0, toPay: 0, overdue: 0, farms: 0, estates: [], since: null };
+    row.invested += ip.investmentAmount || 0;
+    row.farms += 1;
+    const plot = plotsById.get(ip.plotId);
+    const estate = plot ? farmsById.get(plot.farmId)?.name : undefined;
+    if (estate && !row.estates.includes(estate)) row.estates.push(estate);
+    if (ip.startDate && (!row.since || ip.startDate < row.since)) row.since = ip.startDate;
+    for (const fin of payoutsByPlot.get(ip.plotId) || []) {
+      const amount = fin.payoutAmount || 0;
+      if (fin.status === FinancialStatus.PAID) row.returnsPaid += amount;
+      else {
+        row.toPay += amount;
+        if (fin.status === FinancialStatus.OVERDUE || (fin.payoutDate && fin.payoutDate < today)) row.overdue += amount;
+      }
+    }
+  }
+  res.json(byInvestor);
+});
+
 // Admin Route to retrieve full investor profile (farms, plots, amount invested, returns earned)
 app.get('/api/admin/investors/:id/profile', requireAuth, (req, res) => {
   const currentUser = (req as any).user as User;

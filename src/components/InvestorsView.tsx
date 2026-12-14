@@ -1,34 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Search, 
-  UserPlus, 
-  Edit2, 
-  Trash2, 
-  Mail, 
-  Phone, 
-  X, 
-  Check, 
-  ShieldAlert, 
-  Loader2, 
-  MessageSquare, 
-  Clock, 
-  User, 
-  Briefcase, 
-  ToggleLeft, 
+import {
+  Trash2,
+  X,
+  ShieldAlert,
+  Loader2,
+  ToggleLeft,
   ToggleRight,
   AlertCircle,
   Paperclip,
   FileVideo,
-  Download,
   Upload,
   FileText,
-  CheckSquare,
-  Square,
-  Undo,
-  RotateCcw,
-  LayoutGrid,
-  Table as TableIcon,
-  KeyRound
+  Undo
 } from 'lucide-react';
 import { User as UserType, UserRole } from '../types';
 import { parseCsvRecords, INVESTOR_IMPORT_CSV_TEMPLATE } from '../utils/csvParser';
@@ -36,8 +19,14 @@ import { readJsonResponse, shrinkImage, emailOutcome } from '../lib/utils';
 import { useImportReview } from './ImportReviewModal';
 import { ColumnDef } from '@tanstack/react-table';
 import { DataTable } from './ui/data-table';
-import { Badge } from './ui/badge';
-import { Button } from './ui/button';
+import { Button as AriaButton } from 'react-aria-components';
+import { CheckCircle, ChevronDown, Download01, Edit01, Eye, Key01, Mail01, Plus, SearchLg, SlashCircle01, Trash01, Upload01 } from '@untitledui/icons';
+import { Avatar } from '@/components/base/avatar/avatar';
+import { Badge, BadgeWithDot } from '@/components/base/badges/badges';
+import { Dropdown } from '@/components/base/dropdown/dropdown';
+import { PageTitle } from './ui/summary';
+import { MetricCard, Segmented, compactNaira, percent } from './dashboard/kit';
+import { formatNaira } from '../lib/utils';
 import { useConfirm } from './ui/confirm';
 
 interface InvestorsViewProps {
@@ -48,6 +37,22 @@ interface InvestorsViewProps {
   onSelectInvestor?: (investorId: string) => void;
 }
 
+interface Insight {
+  invested: number;
+  returnsPaid: number;
+  toPay: number;
+  overdue: number;
+  farms: number;
+  estates: string[];
+  since: string | null;
+}
+const NO_INSIGHT: Insight = { invested: 0, returnsPaid: 0, toPay: 0, overdue: 0, farms: 0, estates: [], since: null };
+
+const initialsOf = (name: string) => name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase();
+
+const secondaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer';
+const primaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-3.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer';
+
 export default function InvestorsView({ user, token, refreshSignal, triggerRefreshSignal, onSelectInvestor }: InvestorsViewProps) {
   const confirmDialog = useConfirm();
   const { reviewImport, reviewModal } = useImportReview(token);
@@ -56,17 +61,9 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
-  const [viewMode, setViewMode] = useState<'grid' | 'table'>(() => {
-    const saved = localStorage.getItem('investors_view_mode');
-    return saved === 'table' ? 'table' : 'grid';
-  });
+  const [insights, setInsights] = useState<Record<string, Insight>>({});
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  const handleViewModeChange = (mode: 'grid' | 'table') => {
-    setViewMode(mode);
-    localStorage.setItem('investors_view_mode', mode);
-  };
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
@@ -141,28 +138,6 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
     actionLabel: string;
   } | null>(null);
   const [undoLoading, setUndoLoading] = useState<boolean>(false);
-
-  // Toggle selection of a single investor
-  const toggleSelectUser = (userId: string) => {
-    setSelectedUserIds(prev => 
-      prev.includes(userId)
-        ? prev.filter(id => id !== userId)
-        : [...prev, userId]
-    );
-  };
-
-  // Select or Deselect all investors currently shown/filtered
-  const toggleSelectAll = () => {
-    const visibleIds = filteredInvestors.map(inv => inv.id);
-    const allVisibleSelected = visibleIds.every(id => selectedUserIds.includes(id));
-    if (allVisibleSelected) {
-      // Remove visible ones
-      setSelectedUserIds(prev => prev.filter(id => !visibleIds.includes(id)));
-    } else {
-      // Add all visible ones, keeping any already selected outside the current visible set
-      setSelectedUserIds(prev => Array.from(new Set([...prev, ...visibleIds])));
-    }
-  };
 
   const handleBulkAction = async (action: 'update-role' | 'disable-account' | 'enable-account' | 'send-login-details', value?: string) => {
     if (selectedUserIds.length === 0) return;
@@ -352,6 +327,11 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
       if (res.ok) {
         const data: UserType[] = await res.json();
         setInvestors(data);
+        // Figures are a bonus: the list still works if they fail to load
+        fetch('/api/admin/users/insights', { headers: { 'Authorization': `Bearer ${token}` } })
+          .then(r => (r.ok ? r.json() : {}))
+          .then(setInsights)
+          .catch(() => setInsights({}));
       } else {
         const errData = await res.json();
         setError(errData.error || 'Failed to fetch investors list.');
@@ -726,192 +706,173 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
     }
   };
 
-  // Filtered investors
+  // Per-person capital, returns and estates (from /api/admin/users/insights)
+  const insightOf = (id: string): Insight => insights[id] || NO_INSIGHT;
+
+  const roleCounts = {
+    ALL: investors.length,
+    INVESTOR: investors.filter(u => u.role === UserRole.INVESTOR).length,
+    FARM_MANAGER: investors.filter(u => u.role === UserRole.FARM_MANAGER).length,
+    ADMIN: investors.filter(u => u.role === UserRole.ADMIN).length
+  };
+  const roleOptions = (['ALL', 'INVESTOR', 'FARM_MANAGER', 'ADMIN'] as const).filter(r => r === 'ALL' || roleCounts[r] > 0);
+
+  // Filtered accounts
   const filteredInvestors = investors.filter(inv => {
-    const q = searchQuery.toLowerCase();
-    const matchesSearch = (
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch = !q || (
       inv.name.toLowerCase().includes(q) ||
       inv.username.toLowerCase().includes(q) ||
       inv.email.toLowerCase().includes(q) ||
-      (inv.phone && inv.phone.includes(q))
+      (inv.phone && inv.phone.includes(q)) ||
+      insightOf(inv.id).estates.some(e => e.toLowerCase().includes(q))
     );
-    const matchesRole = roleFilter === 'ALL' || inv.role === roleFilter;
+    const matchesRole = roleFilter === 'ALL' || inv.role === UserRole[roleFilter as keyof typeof UserRole];
     return matchesSearch && matchesRole;
   });
 
-  // Columns for the table view (sortable; selection is shared with the grid view)
+  // Headline figures, for investor accounts only
+  const investorAccounts = investors.filter(u => u.role === UserRole.INVESTOR);
+  const activeInvestors = investorAccounts.filter(u => u.isActive !== false).length;
+  const totalInvested = investorAccounts.reduce((s, u) => s + insightOf(u.id).invested, 0);
+  const totalReturned = investorAccounts.reduce((s, u) => s + insightOf(u.id).returnsPaid, 0);
+  const withHoldings = investorAccounts.filter(u => insightOf(u.id).farms > 0).length;
+  const withoutFarm = investorAccounts.length - withHoldings;
+  const newThisQuarter = (() => {
+    const cutoff = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+    return investorAccounts.filter(u => (insightOf(u.id).since || '') >= cutoff).length;
+  })();
+
+  const canOpenPortfolio = (inv: UserType) => user.role === UserRole.ADMIN && !!onSelectInvestor && inv.role === UserRole.INVESTOR;
   const roleLabel = (role: UserRole) => (role === UserRole.ADMIN ? 'Admin' : role === UserRole.FARM_MANAGER ? 'Farm manager' : 'Investor');
+  const roleColor = (role: UserRole) => (role === UserRole.ADMIN ? 'purple' : role === UserRole.FARM_MANAGER ? 'blue' : 'gray');
+  const estatesText = (list: string[]) => (list.length === 0 ? '—' : list.length === 1 ? list[0] : `${list[0]} +${list.length - 1}`);
+
+  const RowMenu = ({ inv }: { inv: UserType }) => (
+    <Dropdown.Root>
+      <Dropdown.DotsButton aria-label={`Actions for ${inv.name}`} />
+      <Dropdown.Popover className="w-56">
+        <Dropdown.Menu
+          onAction={key => {
+            if (key === 'portfolio') onSelectInvestor?.(inv.id);
+            else if (key === 'message') openMessageModal(inv);
+            else if (key === 'edit') openEditModal(inv);
+            else if (key === 'toggle') handleToggleActive(inv);
+            else if (key === 'delete') openDeleteModal(inv);
+          }}
+        >
+          {canOpenPortfolio(inv) && <Dropdown.Item id="portfolio" icon={Eye} label="View portfolio" />}
+          <Dropdown.Item id="message" icon={Mail01} label="Send a message" />
+          <Dropdown.Item id="edit" icon={Edit01} label="Edit details" />
+          <Dropdown.Item id="toggle" icon={inv.isActive !== false ? SlashCircle01 : CheckCircle} label={inv.isActive !== false ? 'Disable sign-in' : 'Enable sign-in'} />
+          <Dropdown.Separator />
+          <Dropdown.Item id="delete" icon={Trash01} label="Delete account" className="[&_*]:text-error-primary" />
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown.Root>
+  );
+
+  const PersonCell = ({ inv }: { inv: UserType }) => {
+    const body = (
+      <span className="flex min-w-[200px] items-center gap-3">
+        <Avatar size="md" initials={initialsOf(inv.name)} src={inv.profilePhoto || null} alt={inv.name} />
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium text-primary">{inv.name}</span>
+          <span className="block max-w-[240px] truncate text-sm text-tertiary">{inv.email}</span>
+        </span>
+      </span>
+    );
+    return canOpenPortfolio(inv) ? (
+      <button type="button" onClick={() => onSelectInvestor!(inv.id)} className="cursor-pointer text-left hover:[&_span.text-primary]:underline" title={`Open ${inv.name}'s portfolio`}>
+        {body}
+      </button>
+    ) : body;
+  };
+
+  const StatusBadge = ({ inv }: { inv: UserType }) => (
+    inv.isActive !== false
+      ? <BadgeWithDot type="modern" color="success" size="sm">Active</BadgeWithDot>
+      : <BadgeWithDot type="modern" color="gray" size="sm">Disabled</BadgeWithDot>
+  );
+
   const investorColumns: ColumnDef<UserType>[] = [
     {
       accessorKey: 'name',
       header: 'Name',
+      cell: ({ row }) => <PersonCell inv={row.original} />
+    },
+    ...(roleFilter === 'ALL' && roleOptions.length > 2 ? [{
+      accessorKey: 'role',
+      header: 'Role',
+      cell: ({ getValue }: any) => <Badge type="color" color={roleColor(getValue() as UserRole)} size="sm">{roleLabel(getValue() as UserRole)}</Badge>
+    } as ColumnDef<UserType>] : []),
+    {
+      id: 'estates',
+      header: 'Estates',
+      accessorFn: inv => insightOf(inv.id).estates.join(', '),
       cell: ({ row }) => {
-        const inv = row.original;
-        const initials = inv.name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase();
-        const body = (
-          <span className="flex items-center gap-3 min-w-[180px]">
-            <span className="w-9 h-9 rounded-full bg-accent text-accent-foreground flex items-center justify-center font-bold text-xs shrink-0">{initials}</span>
-            <span className="min-w-0">
-              <span className="block font-semibold text-foreground truncate">{inv.name}</span>
-              <span className="block text-xs text-muted-foreground truncate">@{inv.username}</span>
-            </span>
+        const i = insightOf(row.original.id);
+        return (
+          <span className="block min-w-[140px]">
+            <span className="block truncate text-sm text-secondary" title={i.estates.join(', ')}>{estatesText(i.estates)}</span>
+            <span className="block text-xs text-tertiary">{i.farms === 0 ? (row.original.role === UserRole.INVESTOR ? 'No farm yet' : '') : `${i.farms} ${i.farms === 1 ? 'farm' : 'farms'}`}</span>
           </span>
-        );
-        return user.role === UserRole.ADMIN && onSelectInvestor && inv.role === UserRole.INVESTOR ? (
-          <button type="button" onClick={() => onSelectInvestor(inv.id)} className="text-left hover:underline cursor-pointer" title={`View ${inv.name}'s portfolio`}>
-            {body}
-          </button>
-        ) : (
-          body
         );
       }
     },
     {
-      accessorKey: 'email',
-      header: 'Contact',
-      cell: ({ row }) => (
-        <div className="min-w-[180px] space-y-0.5">
-          <div className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5 text-muted-foreground shrink-0" /><span className="truncate max-w-[240px]">{row.original.email}</span></div>
-          {row.original.phone && <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><Phone className="h-3.5 w-3.5 shrink-0" />{row.original.phone}</div>}
-        </div>
-      )
+      id: 'invested',
+      header: () => <span className="block text-right">Invested</span>,
+      accessorFn: inv => insightOf(inv.id).invested,
+      cell: ({ row }) => {
+        const v = insightOf(row.original.id).invested;
+        return <span className="block text-right text-sm font-medium tabular-nums text-primary">{v ? formatNaira(v) : '—'}</span>;
+      }
     },
     {
-      accessorKey: 'role',
-      header: 'Role',
-      cell: ({ getValue }) => {
-        const role = getValue() as UserRole;
-        return <Badge variant={role === UserRole.INVESTOR ? 'success' : role === UserRole.ADMIN ? 'default' : 'outline'}>{roleLabel(role)}</Badge>;
+      id: 'returns',
+      header: () => <span className="block text-right">Returns paid</span>,
+      accessorFn: inv => insightOf(inv.id).returnsPaid,
+      cell: ({ row }) => {
+        const i = insightOf(row.original.id);
+        return (
+          <span className="block text-right tabular-nums">
+            <span className="block text-sm text-secondary">{i.returnsPaid ? formatNaira(i.returnsPaid) : '—'}</span>
+            {i.invested > 0 && i.returnsPaid > 0 && <span className="block text-xs text-tertiary">{percent(i.returnsPaid / i.invested)} of capital</span>}
+            {i.overdue > 0 && <span className="block text-xs font-medium text-error-primary">{formatNaira(i.overdue)} overdue</span>}
+          </span>
+        );
       }
     },
     {
       id: 'status',
       header: 'Status',
       accessorFn: inv => (inv.isActive !== false ? 'Active' : 'Disabled'),
-      cell: ({ row }) => {
-        const inv = row.original;
-        const active = inv.isActive !== false;
-        return (
-          <button
-            type="button"
-            onClick={() => handleToggleActive(inv)}
-            className="inline-flex items-center gap-1.5 cursor-pointer"
-            title={active ? 'Disable this account' : 'Enable this account'}
-            aria-label={`${active ? 'Disable' : 'Enable'} ${inv.name}`}
-          >
-            {active ? <ToggleRight className="h-5 w-5 text-success" /> : <ToggleLeft className="h-5 w-5 text-muted-foreground" />}
-            <Badge variant={active ? 'success' : 'muted'}>{active ? 'Active' : 'Disabled'}</Badge>
-          </button>
-        );
-      }
+      cell: ({ row }) => <StatusBadge inv={row.original} />
     },
     {
       id: 'actions',
       header: () => <span className="sr-only">Actions</span>,
       enableSorting: false,
-      cell: ({ row }) => {
-        const inv = row.original;
-        return (
-          <div className="flex items-center justify-end gap-1">
-            <Button variant="ghost" size="icon" onClick={() => openMessageModal(inv)} aria-label={`Message ${inv.name}`} title="Send a message"><Mail /></Button>
-            <Button variant="ghost" size="icon" onClick={() => openEditModal(inv)} aria-label={`Edit ${inv.name}`} title="Edit details"><Edit2 /></Button>
-            <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10" onClick={() => openDeleteModal(inv)} aria-label={`Delete ${inv.name}`} title="Delete account"><Trash2 /></Button>
-          </div>
-        );
-      }
+      cell: ({ row }) => <div className="flex justify-end"><RowMenu inv={row.original} /></div>
     }
   ];
 
+  const pageTitle = 'Investors';
+  const listTitle = roleFilter === 'ALL' ? 'All accounts' : roleFilter === 'INVESTOR' ? 'Investors' : roleFilter === 'FARM_MANAGER' ? 'Farm managers' : 'Admins';
 
   return (
-    <div className={`space-y-6 ${selectedUserIds.length > 0 ? 'pb-56 md:pb-36' : ''}`}>
+    <div className={`flex flex-col gap-6 ${selectedUserIds.length > 0 ? 'pb-56 md:pb-28' : ''}`}>
       {reviewModal}
-      
-      {/* Banner Notifications */}
-      {successMessage && (
-        <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-xl flex items-center gap-3 animate-fade-in text-xs font-semibold shadow-xs">
-          <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-          <span>{successMessage}</span>
-        </div>
-      )}
 
-      {error && (
-        <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300 rounded-xl flex items-start gap-3 animate-fade-in text-xs">
-          <AlertCircle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
-          <div>
-            <span className="font-bold">Execution Warning:</span>
-            <p className="mt-0.5">{error}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Control Header & Actions bar */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-card border border-border p-5 rounded-2xl shadow-sm">
-        <div className="flex items-center gap-3 w-full xl:w-auto">
-          <div className="p-2.5 bg-[#52B788]/10 rounded-xl text-brand-secondary dark:text-[#52B788]">
-            <Briefcase className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="font-extrabold text-base text-brand-secondary dark:text-[#52B788]">
-              {roleFilter === 'ALL'
-                ? 'All accounts'
-                : roleFilter === 'INVESTOR'
-                ? 'Investors'
-                : roleFilter === 'FARM_MANAGER'
-                ? 'Farm Managers'
-                : 'Administrators'}
-            </h2>
-            <p className="text-[10px] text-muted-foreground">
-              {roleFilter === 'ALL'
-                ? 'Investors, farm managers and administrators'
-                : roleFilter === 'INVESTOR'
-                ? 'People who hold plots'
-                : roleFilter === 'FARM_MANAGER'
-                ? 'Staff who run the farms'
-                : 'People who manage the portal'}
-            </p>
-          </div>
-        </div>
-
-        {/* Search & Actions */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 w-full xl:w-auto">
-          <div className="flex items-center gap-2 flex-1 sm:w-auto">
-            <div className="relative flex-1 sm:w-60">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
-              <input
-                type="text"
-                placeholder="Search accounts..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2.5 text-xs bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring transition text-foreground dark:text-stone-100"
-              />
-            </div>
-
-            <select
-              value={roleFilter}
-              onChange={(e) => {
-                setRoleFilter(e.target.value);
-                setSelectedUserIds([]); // Clear selection on filter change
-              }}
-              className="px-3.5 py-2.5 text-xs bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-bold cursor-pointer shrink-0 outline-none shadow-sm"
-            >
-              <option value="ALL">All Roles</option>
-              <option value="INVESTOR">Investors</option>
-              <option value="FARM_MANAGER">Managers</option>
-              <option value="ADMIN">Admins</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleExportCsv}
-              className="flex items-center justify-center gap-1.5 px-3 py-2.5 border border-border dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-foreground dark:text-stone-300 rounded-lg text-xs font-bold cursor-pointer transition shrink-0"
-              title="Export all investors as CSV"
-            >
-              <Download className="h-4 w-4" />
-              <span>Export CSV</span>
+      <PageTitle
+        title={pageTitle}
+        subtitle={user.role === UserRole.ADMIN ? 'Everyone with access to the portal, and what each investor holds.' : 'Investors on the estates you manage.'}
+        actions={
+          <>
+            <button onClick={handleExportCsv} className={secondaryBtn}>
+              <Download01 className="size-5 text-fg-quaternary" aria-hidden="true" /> Export CSV
             </button>
-
             <button
               onClick={() => {
                 setCsvFile(null);
@@ -919,286 +880,152 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 setBulkResults(null);
                 setIsImportModalOpen(true);
               }}
-              className="flex items-center justify-center gap-1.5 px-3 py-2.5 border border-border dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-foreground dark:text-stone-300 rounded-lg text-xs font-bold cursor-pointer transition shrink-0"
-              title="Bulk import investors via CSV"
+              className={secondaryBtn}
             >
-              <Upload className="h-4 w-4" />
-              <span>Bulk Import</span>
+              <Upload01 className="size-5 text-fg-quaternary" aria-hidden="true" /> Import
             </button>
+            <button onClick={() => setIsCreateModalOpen(true)} className={primaryBtn}>
+              <Plus className="size-5" aria-hidden="true" /> Add account
+            </button>
+          </>
+        }
+      />
 
-            <button
-              onClick={() => setIsCreateModalOpen(true)}
-              className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#1B4332] hover:bg-[#2D6A4F] text-[#FBF9F4] hover:text-white rounded-lg text-xs font-bold shadow-md cursor-pointer transition shrink-0"
-            >
-              <UserPlus className="h-4 w-4" />
-              <span>Add Account</span>
-            </button>
-          </div>
+      {successMessage && (
+        <div role="status" className="flex items-start gap-3 rounded-xl bg-primary p-4 text-sm text-secondary shadow-xs ring-1 ring-secondary">
+          <CheckCircle className="mt-0.5 size-5 shrink-0 text-fg-success-primary" aria-hidden="true" />
+          <span>{successMessage}</span>
         </div>
-      </div>
+      )}
+      {error && (
+        <div role="alert" className="flex items-start gap-3 rounded-xl bg-primary p-4 text-sm text-secondary shadow-xs ring-1 ring-secondary">
+          <AlertCircle className="mt-0.5 size-5 shrink-0 text-fg-error-primary" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
 
-      {/* Select All Bar & View Mode Switcher */}
-      {!loading && filteredInvestors.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-muted/50 dark:bg-stone-900/70 border border-stone-200/50 dark:border-stone-800 px-4.5 py-3 rounded-xl text-xs">
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={toggleSelectAll}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-card dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-750 font-semibold text-foreground dark:text-stone-300 transition cursor-pointer"
-            >
-              {filteredInvestors.length > 0 && filteredInvestors.every(inv => selectedUserIds.includes(inv.id)) ? (
-                <CheckSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <Square className="h-4 w-4 text-muted-foreground dark:text-stone-500" />
-              )}
-              <span>
-                {filteredInvestors.length > 0 && filteredInvestors.every(inv => selectedUserIds.includes(inv.id))
-                  ? 'Deselect All'
-                  : 'Select All'}
-              </span>
-            </button>
-            <span className="text-gray-300 dark:text-stone-700">|</span>
-            <span className="text-muted-foreground dark:text-stone-400">
-              Showing <strong>{filteredInvestors.length}</strong> investors
-            </span>
+      {!loading && investorAccounts.length > 0 && (
+        <section aria-label="Investor summary" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <MetricCard
+            label="Investors"
+            value={String(investorAccounts.length)}
+            footnote={`${activeInvestors} active${investorAccounts.length - activeInvestors ? ` · ${investorAccounts.length - activeInvestors} disabled` : ''}`}
+          />
+          <MetricCard
+            label="Capital invested"
+            value={compactNaira(totalInvested)}
+            footnote={withHoldings ? `${compactNaira(totalInvested / withHoldings)} average per investor` : 'No holdings yet'}
+          />
+          <MetricCard
+            label="Returns paid"
+            value={compactNaira(totalReturned)}
+            footnote={totalInvested ? `${percent(totalReturned / totalInvested)} of capital returned` : undefined}
+          />
+          <MetricCard
+            label="Without a farm"
+            value={String(withoutFarm)}
+            tone={withoutFarm > 0 ? 'warning' : undefined}
+            footnote={withoutFarm > 0 ? 'Accounts with nothing assigned' : `${newThisQuarter} joined in the last 90 days`}
+          />
+        </section>
+      )}
+
+      <section aria-labelledby="accounts-heading" className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="accounts-heading" className="text-lg font-semibold text-primary">{listTitle}</h2>
+            <p className="text-sm text-tertiary">
+              {filteredInvestors.length} of {investors.length} shown{selectedUserIds.length ? ` · ${selectedUserIds.length} selected` : ''}
+            </p>
           </div>
-
-          <div className="flex items-center gap-3 ml-auto">
-            {selectedUserIds.length > 0 && (
-              <div className="flex items-center gap-1.5 text-[#2D6A4F] dark:text-[#52B788] font-bold">
-                <span className="h-2 w-2 rounded-full bg-[#52B788] animate-pulse" />
-                <span>{selectedUserIds.length} selected for batch operations</span>
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+            {roleOptions.length > 2 && (
+              <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1 sm:pb-0">
+              <Segmented<typeof roleOptions[number]>
+                label="Filter by role"
+                value={roleFilter as typeof roleOptions[number]}
+                onChange={v => { setRoleFilter(v); setSelectedUserIds([]); }}
+                options={roleOptions.map(r => ({
+                  value: r,
+                  label: <>{r === 'ALL' ? 'All' : r === 'INVESTOR' ? 'Investors' : r === 'FARM_MANAGER' ? 'Managers' : 'Admins'}<span className="text-xs font-medium text-tertiary tabular-nums">{roleCounts[r]}</span></>
+                }))}
+              />
               </div>
             )}
-
-            {/* Grid / Table View Toggle */}
-            <div
-              className="inline-flex items-center bg-card dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg p-1 shadow-xs"
-              role="group"
-              aria-label="Investors display layout"
-            >
-              <button
-                type="button"
-                onClick={() => handleViewModeChange('grid')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                  viewMode === 'grid'
-                    ? 'bg-[#1B4332] text-white shadow-xs dark:bg-[#52B788] dark:text-stone-950'
-                    : 'text-muted-foreground dark:text-stone-400 hover:text-foreground dark:hover:text-stone-200'
-                }`}
-                title="Grid view"
-                aria-pressed={viewMode === 'grid'}
-              >
-                <LayoutGrid className="h-3.5 w-3.5" />
-                <span>Grid</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleViewModeChange('table')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                  viewMode === 'table'
-                    ? 'bg-[#1B4332] text-white shadow-xs dark:bg-[#52B788] dark:text-stone-950'
-                    : 'text-muted-foreground dark:text-stone-400 hover:text-foreground dark:hover:text-stone-200'
-                }`}
-                title="Table view"
-                aria-pressed={viewMode === 'table'}
-              >
-                <TableIcon className="h-3.5 w-3.5" />
-                <span>Table</span>
-              </button>
+            <div className="relative w-full sm:w-64">
+              <SearchLg className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-quaternary" aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Search accounts"
+                placeholder="Search name, email or estate"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                className="h-10 w-full rounded-lg bg-primary pl-10 pr-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
+              />
             </div>
           </div>
         </div>
-      )}
 
-      {/* Investors List (Grid or Table View) */}
-      {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center gap-3">
-          <Loader2 className="h-8 w-8 text-[#52B788] animate-spin" />
-          <p className="text-xs text-muted-foreground">Saving…</p>
-        </div>
-      ) : filteredInvestors.length === 0 ? (
-        <div className="py-20 bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 text-center flex flex-col items-center justify-center p-6">
-          <User className="h-10 w-10 text-gray-300 dark:text-stone-700 mb-2" />
-          <h3 className="font-sans font-bold text-foreground dark:text-stone-300 text-sm">No Investors Found</h3>
-          <p className="text-xs text-muted-foreground max-w-sm mt-1">
-            We couldn't find any investor profiles matching your criteria or currently registered.
-          </p>
-        </div>
-      ) : viewMode === 'table' ? (
-        <DataTable
-          columns={investorColumns}
-          data={filteredInvestors}
-          hideSearch
-          pageSize={50}
-          getRowId={inv => inv.id}
-          selectedIds={selectedUserIds}
-          onSelectedIdsChange={setSelectedUserIds}
-          emptyMessage="No accounts match your filters."
-        />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredInvestors.map((inv) => {
-            const isSelected = selectedUserIds.includes(inv.id);
-            return (
-              <div 
-                key={inv.id}
-                className={`bg-card dark:bg-stone-900 border rounded-2xl p-5 hover:shadow-xs transition-all duration-300 flex flex-col justify-between group relative min-w-0 overflow-hidden ${
-                  isSelected
-                    ? 'border-[#52B788] bg-emerald-50/30 dark:bg-emerald-950/10 ring-2 ring-[#52B788]/30 shadow-md scale-[1.015]'
-                    : 'border-border dark:border-stone-800'
-                }`}
-              >
-                <div className="min-w-0">
-                  {/* Header info */}
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {/* Checkbox */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleSelectUser(inv.id);
-                      }}
-                      className="p-1 text-[#2D6A4F] hover:text-brand-secondary dark:text-[#52B788] transition cursor-pointer shrink-0"
-                      title={isSelected ? "Deselect user" : "Select user for batch operations"}
-                    >
-                      {isSelected ? (
-                        <CheckSquare className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      ) : (
-                        <Square className="h-5 w-5 text-gray-300 dark:text-stone-700 shrink-0" />
-                      )}
-                    </button>
-
-                    {user.role === UserRole.ADMIN && onSelectInvestor && inv.role === UserRole.INVESTOR ? (
-                      <button
-                        type="button"
-                        onClick={() => onSelectInvestor(inv.id)}
-                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left group/profile cursor-pointer"
-                        title={`View ${inv.name}'s portfolio & returns`}
-                      >
-                        <div className="w-10 h-10 rounded-full bg-[#52B788]/10 group-hover/profile:bg-[#1B4332] text-brand-secondary dark:text-[#52B788] group-hover/profile:text-white flex items-center justify-center font-bold text-xs shrink-0 transition-colors">
-                          {inv.name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h4 className="font-sans font-bold text-sm text-foreground dark:text-stone-100 group-hover/profile:text-[#2D6A4F] dark:group-hover/profile:text-[#52B788] group-hover/profile:underline transition-colors truncate">
-                            {inv.name}
-                          </h4>
-                          <p className="text-[10px] text-muted-foreground truncate">@{inv.username}</p>
-                        </div>
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <div className="w-10 h-10 rounded-full bg-[#52B788]/10 text-brand-secondary dark:text-[#52B788] flex items-center justify-center font-bold text-xs shrink-0">
-                          {inv.name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h4 className="font-sans font-bold text-sm text-foreground dark:text-stone-100 group-hover:text-[#2D6A4F] dark:group-hover:text-[#52B788] transition-colors truncate">
-                            {inv.name}
-                          </h4>
-                          <p className="text-[10px] text-muted-foreground truncate">@{inv.username}</p>
-                        </div>
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 rounded-xl bg-primary py-16 text-sm text-tertiary ring-1 ring-secondary">
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Loading accounts…
+          </div>
+        ) : filteredInvestors.length === 0 ? (
+          <div className="rounded-xl bg-primary px-6 py-14 text-center ring-1 ring-secondary">
+            <p className="text-sm font-medium text-primary">{investors.length === 0 ? 'No accounts yet' : 'No accounts match'}</p>
+            <p className="mt-1 text-sm text-tertiary">{investors.length === 0 ? 'Add an account or import a spreadsheet to get started.' : 'Try a different name, email or estate, or clear the role filter.'}</p>
+          </div>
+        ) : (
+          <>
+            {/* Phones: a simple list */}
+            <ul className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary md:hidden">
+              {filteredInvestors.map(inv => {
+                const i = insightOf(inv.id);
+                return (
+                  <li key={inv.id} className="flex items-start gap-3 px-4 py-4">
+                    <div className="min-w-0 flex-1">
+                      <PersonCell inv={inv} />
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-[52px] text-sm">
+                        {inv.role !== UserRole.INVESTOR && <Badge type="color" color={roleColor(inv.role)} size="sm">{roleLabel(inv.role)}</Badge>}
+                        {inv.role === UserRole.INVESTOR && <span className="font-medium tabular-nums text-primary">{i.invested ? formatNaira(i.invested) : 'No farm yet'}</span>}
+                        {i.estates.length > 0 && <span className="truncate text-tertiary">{estatesText(i.estates)}</span>}
+                        {inv.isActive === false && <StatusBadge inv={inv} />}
+                        {i.overdue > 0 && <span className="text-xs font-medium text-error-primary">{formatNaira(i.overdue)} overdue</span>}
                       </div>
-                    )}
-                  </div>
-
-                  {/* Role & Status Badges */}
-                  <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-                    <span className={`text-[8.5px] font-extrabold px-2.5 py-0.5 rounded-full border whitespace-nowrap max-w-full truncate ${
-                      inv.role === UserRole.ADMIN
-                        ? 'bg-purple-50 dark:bg-purple-950/20 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-800/40'
-                        : inv.role === UserRole.FARM_MANAGER
-                        ? 'bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800/40'
-                        : 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40'
-                    }`}>
-                      {inv.role.toUpperCase()}
-                    </span>
-                    <span className={`text-[8px] font-extrabold px-2 py-0.5 rounded-full border whitespace-nowrap ${
-                      inv.isActive !== false
-                        ? 'bg-emerald-50/60 dark:bg-emerald-950/10 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/20'
-                        : 'bg-muted dark:bg-stone-800 text-muted-foreground dark:text-stone-400 border-border dark:border-stone-700'
-                    }`}>
-                      {inv.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
-                    </span>
-                  </div>
-
-                {/* Body details */}
-                <div className="mt-4 space-y-2.5 text-xs text-muted-foreground dark:text-stone-400 border-t border-dashed border-border dark:border-stone-800 pt-4">
-                  <div className="flex items-center gap-2.5">
-                    <Mail className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                    <span className="truncate text-foreground dark:text-stone-300">{inv.email}</span>
-                  </div>
-                  {inv.phone && (
-                    <div className="flex items-center gap-2.5">
-                      <Phone className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                      <span className="text-foreground dark:text-stone-300">{inv.phone}</span>
                     </div>
-                  )}
-                  <div className="flex items-center gap-2.5">
-                    <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                    <span className="text-[10px] text-muted-foreground">ID: {inv.id}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="mt-6 pt-4 border-t border-border dark:border-stone-800 flex items-center justify-between">
-                
-                {/* Active Toggle Switch */}
-                <button
-                  onClick={() => handleToggleActive(inv)}
-                  title={inv.isActive !== false ? "Deactivate Profile" : "Activate Profile"}
-                  className="flex items-center gap-1.5 text-muted-foreground hover:text-[#52B788] transition text-[10px]"
-                >
-                  {inv.isActive !== false ? (
-                    <ToggleRight className="h-6 w-6 text-emerald-500 cursor-pointer" />
-                  ) : (
-                    <ToggleLeft className="h-6 w-6 text-muted-foreground cursor-pointer" />
-                  )}
-                  <span>Status</span>
-                </button>
-
-                {/* Operational actions */}
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => openMessageModal(inv)}
-                    className="p-2 bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 rounded-lg transition cursor-pointer"
-                    title="Message / Mail Investor"
-                  >
-                    <Mail className="h-4 w-4" />
-                  </button>
-
-                  <button
-                    onClick={() => openEditModal(inv)}
-                    className="p-2 bg-[#52B788]/10 text-brand-secondary dark:text-[#52B788] hover:bg-[#52B788]/20 rounded-lg transition cursor-pointer"
-                    title="Modify Details"
-                  >
-                    <Edit2 className="h-4 w-4" />
-                  </button>
-
-                  <button
-                    onClick={() => openDeleteModal(inv)}
-                    className="p-2 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 rounded-lg transition cursor-pointer"
-                    title="Permanently Remove Profile"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+                    <RowMenu inv={inv} />
+                  </li>
+                );
+              })}
+            </ul>
+            {/* Larger screens: a sortable table with selection for bulk actions */}
+            <div className="hidden md:block">
+              <DataTable
+                columns={investorColumns}
+                data={filteredInvestors}
+                hideSearch
+                pageSize={25}
+                getRowId={inv => inv.id}
+                selectedIds={selectedUserIds}
+                onSelectedIdsChange={setSelectedUserIds}
+                emptyMessage="No accounts match your filters."
+              />
             </div>
-          );})}
-        </div>
-      )}
+          </>
+        )}
+      </section>
 
       {/* 1. Create Investor Modal */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 max-w-md w-full shadow-xs p-6 overflow-hidden animate-fade-in">
-            <div className="flex items-center justify-between pb-4 border-b border-border dark:border-stone-800">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-primary rounded-xl ring-1 ring-secondary max-w-md w-full shadow-xl p-6 overflow-hidden animate-fade-in">
+            <div className="flex items-center justify-between pb-4">
               <div className="flex items-center gap-2">
-                <UserPlus className="h-5 w-5 text-[#2D6A4F] dark:text-[#52B788]" />
-                <h3 className="font-extrabold text-sm text-brand-secondary dark:text-[#52B788]">Add System Account & Role</h3>
+                <h3 className="text-lg font-semibold text-primary">Add account</h3>
               </div>
               <button 
                 onClick={() => setIsCreateModalOpen(false)}
-                className="p-1 text-muted-foreground hover:text-gray-600 rounded-lg cursor-pointer"
+                className="p-1.5 text-fg-quaternary hover:text-fg-quaternary_hover rounded-md cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1206,8 +1033,8 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
             <form onSubmit={handleCreateInvestor} className="mt-4 space-y-4">
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  Full Name *
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  Full name
                 </label>
                 <input
                   type="text"
@@ -1215,14 +1042,14 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   placeholder="e.g. Alaba Michael"
                   value={createForm.name}
                   onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                    Username *
+                  <label className="block text-sm font-medium text-secondary mb-1.5">
+                    Username
                   </label>
                   <input
                     type="text"
@@ -1230,26 +1057,26 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                     placeholder="e.g. alaba_m"
                     value={createForm.username}
                     onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })}
-                    className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                    className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                    Temporary Password
+                  <label className="block text-sm font-medium text-secondary mb-1.5">
+                    Temporary password (optional)
                   </label>
                   <input
                     type="password"
                     placeholder="Auto generated if blank"
                     value={createForm.password}
                     onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-                    className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                    className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  Email Address *
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  Email
                 </label>
                 <input
                   type="email"
@@ -1257,53 +1084,53 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   placeholder="e.g. alaba@example.com"
                   value={createForm.email}
                   onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  Phone Number
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  Phone (optional)
                 </label>
                 <input
                   type="text"
                   placeholder="e.g. +234 801 234 5678"
                   value={createForm.phone}
                   onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  System Role / Permission Tier
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  Role
                 </label>
                 <select
                   value={createForm.role}
                   onChange={(e) => setCreateForm({ ...createForm, role: e.target.value as UserRole })}
-                  className="w-full text-xs px-3.5 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-bold outline-none"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                 >
-                  <option value={UserRole.INVESTOR}>Investor (Default)</option>
-                  <option value={UserRole.FARM_MANAGER}>Farm Manager</option>
-                  <option value={UserRole.ADMIN}>Super Admin</option>
+                  <option value={UserRole.INVESTOR}>Investor</option>
+                  <option value={UserRole.FARM_MANAGER}>Farm manager</option>
+                  <option value={UserRole.ADMIN}>Admin</option>
                 </select>
               </div>
 
-              <div className="pt-4 border-t border-border dark:border-stone-800 flex justify-end gap-3">
+              <div className="pt-4 flex justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-lg text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
+                  className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoading}
-                  className="px-4 py-2 bg-[#1B4332] text-white hover:bg-[#2D6A4F] rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center gap-1"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-4 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {actionLoading && <Loader2 className="h-3 w-3 animate-spin" />}
-                  <span>Save Profile</span>
+                  <span>Add account</span>
                 </button>
               </div>
             </form>
@@ -1313,16 +1140,15 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
       {/* 2. Edit/Modify Investor Modal */}
       {isEditModalOpen && selectedInvestor && (
-        <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 max-w-md w-full shadow-xs p-6 overflow-hidden animate-fade-in">
-            <div className="flex items-center justify-between pb-4 border-b border-border dark:border-stone-800">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-primary rounded-xl ring-1 ring-secondary max-w-md w-full shadow-xl p-6 overflow-hidden animate-fade-in">
+            <div className="flex items-center justify-between pb-4">
               <div className="flex items-center gap-2">
-                <Edit2 className="h-5 w-5 text-[#2D6A4F] dark:text-[#52B788]" />
-                <h3 className="font-extrabold text-sm text-brand-secondary dark:text-[#52B788]">Modify Details</h3>
+                <h3 className="text-lg font-semibold text-primary">Edit account</h3>
               </div>
               <button 
                 onClick={() => setIsEditModalOpen(false)}
-                className="p-1 text-muted-foreground hover:text-gray-600 rounded-lg cursor-pointer"
+                className="p-1.5 text-fg-quaternary hover:text-fg-quaternary_hover rounded-md cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1330,20 +1156,20 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
             <form onSubmit={handleEditInvestor} className="mt-4 space-y-4">
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  Full Name
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  Full name
                 </label>
                 <input
                   type="text"
                   required
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
+                <label className="block text-sm font-medium text-secondary mb-1.5">
                   Username
                 </label>
                 <input
@@ -1351,67 +1177,67 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   required
                   value={editForm.username}
                   onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  Email Address
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  Email
                 </label>
                 <input
                   type="email"
                   required
                   value={editForm.email}
                   onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  Phone Number
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  Phone (optional)
                 </label>
                 <input
                   type="text"
                   value={editForm.phone}
                   onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  System Role
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  Role
                 </label>
                 <select
                   value={editForm.role}
                   onChange={(e) => setEditForm({ ...editForm, role: e.target.value as UserRole })}
-                  className="w-full text-xs px-3.5 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-bold outline-none"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                 >
                   <option value={UserRole.INVESTOR}>Investor</option>
-                  <option value={UserRole.FARM_MANAGER}>Farm Manager</option>
-                  <option value={UserRole.ADMIN}>Super Admin</option>
+                  <option value={UserRole.FARM_MANAGER}>Farm manager</option>
+                  <option value={UserRole.ADMIN}>Admin</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  Set New Password
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  New password (optional)
                 </label>
                 <input
                   type="password"
                   placeholder="Leave blank to keep current"
                   value={editForm.password || ''}
                   onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
               </div>
 
               <div className="flex items-center justify-between bg-muted/50 dark:bg-stone-800/60 p-3 rounded-lg">
                 <div>
-                  <h4 className="text-xs font-bold text-brand-secondary dark:text-stone-200">Account Authorization Status</h4>
-                  <p className="text-[9px] text-muted-foreground">Controls whether investor is permitted to log in</p>
+                  <h4 className="text-xs font-bold text-brand-secondary dark:text-stone-200">Can sign in</h4>
+                  <p className="text-[9px] text-muted-foreground">Turn off to stop this person signing in.</p>
                 </div>
                 <button
                   type="button"
@@ -1426,21 +1252,21 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 </button>
               </div>
 
-              <div className="pt-4 border-t border-border dark:border-stone-800 flex justify-end gap-3">
+              <div className="pt-4 flex justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setIsEditModalOpen(false)}
-                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-lg text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
+                  className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoading}
-                  className="px-4 py-2 bg-[#1B4332] text-white hover:bg-[#2D6A4F] rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center gap-1"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-4 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {actionLoading && <Loader2 className="h-3 w-3 animate-spin" />}
-                  <span>Save Changes</span>
+                  <span>Save changes</span>
                 </button>
               </div>
             </form>
@@ -1450,13 +1276,13 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
       {/* 3. Delete Confirmation Modal */}
       {isDeleteModalOpen && selectedInvestor && (
-        <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-card dark:bg-stone-900 rounded-2xl border border-red-100 dark:border-stone-800 max-w-sm w-full shadow-xs p-6 overflow-hidden animate-fade-in">
             <div className="text-center">
               <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-50 text-red-600 mb-4">
                 <ShieldAlert className="h-6 w-6" />
               </div>
-              <h3 className="text-sm font-bold text-foreground dark:text-stone-100">Permanently Remove Profile?</h3>
+              <h3 className="text-sm font-bold text-foreground dark:text-stone-100">Delete this account?</h3>
               <p className="text-xs text-muted-foreground mt-2">
                 Are you absolutely sure you want to remove <strong>{selectedInvestor.name}</strong> from your estates investor registry? This action is non-reversible.
               </p>
@@ -1477,7 +1303,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center justify-center gap-1"
               >
                 {actionLoading && <Loader2 className="h-3 w-3 animate-spin" />}
-                <span>Yes, Delete</span>
+                <span>Delete account</span>
               </button>
             </div>
           </div>
@@ -1486,30 +1312,29 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
       {/* 4. Message / Direct Mail Modal */}
       {isMessageModalOpen && selectedInvestor && (
-        <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 max-w-lg w-full shadow-xs p-6 overflow-hidden animate-fade-in">
-            <div className="flex items-center justify-between pb-4 border-b border-border dark:border-stone-800">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-primary rounded-xl ring-1 ring-secondary max-w-lg w-full shadow-xl p-6 overflow-hidden animate-fade-in">
+            <div className="flex items-center justify-between pb-4">
               <div className="flex items-center gap-2">
-                <Mail className="h-5 w-5 text-[#2D6A4F] dark:text-[#52B788]" />
-                <h3 className="font-extrabold text-sm text-brand-secondary dark:text-[#52B788]">Send Private Message</h3>
+                <h3 className="text-lg font-semibold text-primary">Send a message</h3>
               </div>
               <button 
                 onClick={() => setIsMessageModalOpen(false)}
-                className="p-1 text-muted-foreground hover:text-gray-600 rounded-lg cursor-pointer"
+                className="p-1.5 text-fg-quaternary hover:text-fg-quaternary_hover rounded-md cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <div className="mt-4 p-3 bg-muted/50 dark:bg-stone-800 border border-border dark:border-stone-800 rounded-xl flex items-center justify-between text-[11px] text-muted-foreground">
-              <span>Sending communication to:</span>
+              <span>To:</span>
               <span className="font-bold text-brand-secondary dark:text-[#52B788]">{selectedInvestor.name} ({selectedInvestor.email})</span>
             </div>
 
             <form onSubmit={handleSendMessage} className="mt-4 space-y-4">
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  Mailing Subject
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  Subject
                 </label>
                 <input
                   type="text"
@@ -1517,26 +1342,26 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   placeholder="e.g. Adubiaro Farm Update Q3"
                   value={messageForm.subject}
                   onChange={(e) => setMessageForm({ ...messageForm, subject: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  Message Body
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  Message
                 </label>
                 <textarea
                   required
                   rows={6}
                   value={messageForm.body}
                   onChange={(e) => setMessageForm({ ...messageForm, body: e.target.value })}
-                  className="w-full text-xs px-3 py-2.5 bg-muted/40 dark:bg-stone-800 border border-border dark:border-stone-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-ring text-foreground dark:text-stone-100 font-sans leading-relaxed"
+                  className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand font-sans leading-relaxed"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-extrabold text-brand-secondary dark:text-stone-300 uppercase tracking-wider mb-1">
-                  Attachment (Image or Video)
+                <label className="block text-sm font-medium text-secondary mb-1.5">
+                  Photo or video (optional)
                 </label>
                 {messageAttachmentPreview ? (
                   <div className="relative border border-border dark:border-stone-800 rounded-xl p-2 bg-muted/40 dark:bg-stone-800 flex items-center gap-3">
@@ -1599,18 +1424,18 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 )}
               </div>
 
-              <div className="pt-4 border-t border-border dark:border-stone-800 flex justify-end gap-3">
+              <div className="pt-4 flex justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setIsMessageModalOpen(false)}
-                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-lg text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
+                  className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoading}
-                  className="px-4 py-2 bg-[#1B4332] text-white hover:bg-[#2D6A4F] rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center gap-1"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-4 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {actionLoading && <Loader2 className="h-3 w-3 animate-spin" />}
                   <span>Send message</span>
@@ -1623,12 +1448,11 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
       {/* 5. Bulk Import Modal */}
       {isImportModalOpen && (
-        <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 max-w-lg w-full shadow-xs p-6 overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between pb-4 border-b border-border dark:border-stone-800 shrink-0">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-primary rounded-xl ring-1 ring-secondary max-w-lg w-full shadow-xl p-6 overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between pb-4 shrink-0">
               <div className="flex items-center gap-2">
-                <Upload className="h-5 w-5 text-[#2D6A4F] dark:text-[#52B788]" />
-                <h3 className="font-extrabold text-sm text-brand-secondary dark:text-[#52B788]">Bulk Import Investors</h3>
+                <h3 className="text-lg font-semibold text-primary">Import accounts</h3>
               </div>
               <button 
                 onClick={() => setIsImportModalOpen(false)}
@@ -1713,7 +1537,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 <div className="border border-border dark:border-stone-800 rounded-xl overflow-hidden shadow-inner bg-stone-50/40 dark:bg-stone-800 p-3 space-y-2">
                   <div className="flex justify-between items-center border-b border-stone-250 dark:border-stone-800 pb-2">
                     <h4 className="font-sans font-bold text-xs text-stone-800 dark:text-stone-200">
-                      File Preview ({parsedInvestors.length} records parsed)
+                      {parsedInvestors.length} rows found
                     </h4>
                     <button
                       type="button"
@@ -1781,11 +1605,11 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
               )}
             </div>
 
-            <div className="pt-4 border-t border-border dark:border-stone-800 flex justify-end gap-3 shrink-0">
+            <div className="pt-4 flex justify-end gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsImportModalOpen(false)}
-                className="px-4 py-2 border border-border dark:border-stone-700 rounded-lg text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
+                className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer"
               >
                 Close
               </button>
@@ -1793,118 +1617,76 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 type="button"
                 disabled={bulkUploading || parsedInvestors.length === 0}
                 onClick={handleBulkUploadInvestors}
-                className="px-4 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-white disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-4 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {bulkUploading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>Import Profiles</span>
+                <span>Import accounts</span>
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Floating Bulk Actions Bar */}
+      {/* Bulk actions for the selected accounts */}
       {selectedUserIds.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-full max-w-3xl px-4 animate-slide-up">
-          <div className="bg-[#1B4332] dark:bg-stone-900 text-white rounded-2xl shadow-xs border border-[#52B788]/35 p-4.5 flex flex-col md:flex-row items-center justify-between gap-4.5 backdrop-blur-md bg-opacity-95 dark:bg-opacity-95">
-            <div className="flex items-center gap-3">
-              <div className="h-9 w-9 bg-[#52B788]/20 text-[#52B788] rounded-lg flex items-center justify-center font-bold text-xs">
-                {selectedUserIds.length}
-              </div>
-              <div>
-                <p className="text-xs font-bold leading-none">Batch Actions Active</p>
-                <p className="text-[10px] text-emerald-300/80 mt-1">{selectedUserIds.length} selected investors</p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Send Bulk Notification */}
+        <div className="fixed bottom-6 left-1/2 z-40 w-full max-w-4xl -translate-x-1/2 px-4">
+          <div role="toolbar" aria-label="Actions for selected accounts" className="flex flex-col gap-3 rounded-xl bg-primary p-3 shadow-lg ring-1 ring-secondary md:flex-row md:items-center md:justify-between">
+            <p className="px-1 text-sm font-semibold text-primary">
+              {selectedUserIds.length} selected
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => {
-                  setBulkMessageForm({
-                    subject: 'Estate Portal Announcement - Adubiaro Farms',
-                    body: 'Dear Valued Investor,\n\nWe are writing to provide a standard update regarding Adubiaro Farm Estates. Below are the status details...'
-                  });
+                  setBulkMessageForm({ subject: '', body: '' });
                   setIsBulkMessageModalOpen(true);
                 }}
-                className="flex items-center gap-1.5 px-3 py-2 bg-[#52B788] hover:bg-[#40916C] text-brand-secondary hover:text-white rounded-lg text-xs font-bold transition duration-200 cursor-pointer"
-                title="Broadcast notification to selected investors"
+                className={secondaryBtn}
               >
-                <Mail className="h-3.5 w-3.5" />
-                <span>Send Bulk Notification</span>
+                <Mail01 className="size-5 text-fg-quaternary" aria-hidden="true" /> Message
               </button>
-
-              {/* Email fresh login details (e.g. after an import without welcome emails) */}
               {user.role === UserRole.ADMIN && (
                 <button
                   onClick={async () => {
-                    if (await confirmDialog({ title: `Send login details to ${selectedUserIds.length} user(s)?`, description: 'Each person gets a new temporary password by email. Any password they use now stops working.', confirmText: 'Send login details' })) {
+                    if (await confirmDialog({ title: `Send login details to ${selectedUserIds.length} ${selectedUserIds.length === 1 ? 'person' : 'people'}?`, description: 'Each person gets a new temporary password by email. Any password they use now stops working.', confirmText: 'Send login details' })) {
                       handleBulkAction('send-login-details');
                     }
                   }}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-amber-500 hover:bg-amber-600 text-brand-secondary rounded-lg text-xs font-bold transition duration-200 cursor-pointer"
-                  title="Email new temporary passwords to the selected users"
+                  className={secondaryBtn}
                 >
-                  <KeyRound className="h-3.5 w-3.5" />
-                  <span>Send login details</span>
+                  <Key01 className="size-5 text-fg-quaternary" aria-hidden="true" /> Send login details
                 </button>
               )}
-
-              {/* Disable Accounts */}
+              <button onClick={() => handleBulkAction('enable-account')} className={secondaryBtn}>Enable</button>
               <button
                 onClick={async () => {
-                  if (await confirmDialog({ title: `Disable ${selectedUserIds.length} account(s)?`, description: 'They will not be able to sign in until re-enabled.', confirmText: 'Disable', destructive: true })) {
+                  if (await confirmDialog({ title: `Disable ${selectedUserIds.length} ${selectedUserIds.length === 1 ? 'account' : 'accounts'}?`, description: 'They will not be able to sign in until re-enabled.', confirmText: 'Disable', destructive: true })) {
                     handleBulkAction('disable-account');
                   }
                 }}
-                className="flex items-center gap-1.5 px-3 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white rounded-lg text-xs font-bold transition duration-200 cursor-pointer border border-stone-700"
-                title="Disable selected investor accounts"
+                className={secondaryBtn}
               >
-                <ToggleLeft className="h-4 w-4 text-muted-foreground" />
-                <span>Disable</span>
+                Disable
               </button>
-
-              {/* Enable Accounts */}
-              <button
-                onClick={() => {
-                  handleBulkAction('enable-account');
-                }}
-                className="flex items-center gap-1.5 px-3 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-[#52B788] hover:text-[#74C69D] rounded-lg text-xs font-bold transition duration-200 cursor-pointer border border-[#52B788]/20"
-                title="Enable selected investor accounts"
-              >
-                <ToggleRight className="h-4 w-4 text-emerald-400" />
-                <span>Enable</span>
-              </button>
-
-              {/* Update Role Select/Dropdown */}
-              <div className="relative">
-                <select
-                  onChange={async (e) => {
-                    const select = e.target;
-                    const selectedRole = select.value;
-                    if (selectedRole) {
-                      select.value = '';
-                      if (await confirmDialog({ title: `Change role for ${selectedUserIds.length} user(s)?`, description: `Their role becomes "${selectedRole.replace('_', ' ')}".`, confirmText: 'Change role' })) {
-                        handleBulkAction('update-role', selectedRole);
-                      }
-                      e.target.value = ''; // Reset select dropdown
-                    }
-                  }}
-                  className="bg-[#2D6A4F] dark:bg-stone-800 hover:bg-emerald-800 border border-[#52B788]/20 text-white rounded-lg text-xs font-bold px-3 py-2 outline-none cursor-pointer transition duration-200"
-                  defaultValue=""
-                >
-                  <option value="" disabled>Update Role</option>
-                  <option value={UserRole.ADMIN}>Super Admin</option>
-                  <option value={UserRole.FARM_MANAGER}>Farm Manager</option>
-                  <option value={UserRole.INVESTOR}>Investor</option>
-                </select>
-              </div>
-
-              {/* Clear selection */}
-              <button
-                onClick={() => setSelectedUserIds([])}
-                className="text-xs text-emerald-300 hover:text-white px-2 py-1 cursor-pointer transition duration-200"
-              >
+              {user.role === UserRole.ADMIN && (
+                <Dropdown.Root>
+                  <AriaButton className={secondaryBtn}>Change role <ChevronDown className="size-4 text-fg-quaternary" aria-hidden="true" /></AriaButton>
+                  <Dropdown.Popover placement="top right" className="w-48">
+                    <Dropdown.Menu
+                      onAction={async key => {
+                        const role = String(key);
+                        if (await confirmDialog({ title: `Make ${selectedUserIds.length} ${selectedUserIds.length === 1 ? 'person' : 'people'} ${roleLabel(role as UserRole).toLowerCase()}?`, description: 'This changes what they can see and do in the portal.', confirmText: 'Change role' })) {
+                          handleBulkAction('update-role', role);
+                        }
+                      }}
+                    >
+                      <Dropdown.Item id={UserRole.INVESTOR} label="Investor" />
+                      <Dropdown.Item id={UserRole.FARM_MANAGER} label="Farm manager" />
+                      <Dropdown.Item id={UserRole.ADMIN} label="Admin" />
+                    </Dropdown.Menu>
+                  </Dropdown.Popover>
+                </Dropdown.Root>
+              )}
+              <button onClick={() => setSelectedUserIds([])} className="h-10 cursor-pointer rounded-lg px-3 text-sm font-semibold text-tertiary hover:text-secondary">
                 Clear
               </button>
             </div>
@@ -1914,14 +1696,13 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
       {/* Bulk Notification Modal */}
       {isBulkMessageModalOpen && (
-        <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-card dark:bg-stone-900 rounded-2xl border border-border dark:border-stone-800 max-w-lg w-full shadow-xs p-6 overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between pb-4 border-b border-border dark:border-stone-800 shrink-0">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-primary rounded-xl ring-1 ring-secondary max-w-lg w-full shadow-xl p-6 overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between pb-4 shrink-0">
               <div className="flex items-center gap-2">
-                <Mail className="h-5 w-5 text-[#2D6A4F] dark:text-[#52B788]" />
                 <div>
-                  <h3 className="font-extrabold text-sm text-brand-secondary dark:text-[#52B788]">Send Bulk Notification</h3>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">Recipient Group: {selectedUserIds.length} investors</p>
+                  <h3 className="text-lg font-semibold text-primary">Message selected people</h3>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">To {selectedUserIds.length} selected {selectedUserIds.length === 1 ? 'person' : 'people'}</p>
                 </div>
               </div>
               <button 
@@ -1934,7 +1715,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
             <form onSubmit={handleSendBulkNotification} className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
               <div>
-                <label className="block text-xs font-bold text-foreground dark:text-stone-300 mb-1.5">
+                <label className="block text-sm font-medium text-secondary mb-1.5">
                   Notification Subject
                 </label>
                 <input
@@ -1948,7 +1729,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-foreground dark:text-stone-300 mb-1.5">
+                <label className="block text-sm font-medium text-secondary mb-1.5">
                   Message Body (Markdown/Text)
                 </label>
                 <textarea
@@ -1968,7 +1749,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
               {/* Drag & Drop Attachment */}
               <div>
-                <label className="block text-xs font-bold text-foreground dark:text-stone-300 mb-1.5">
+                <label className="block text-sm font-medium text-secondary mb-1.5">
                   Optional Document or Media Attachment
                 </label>
                 <div
@@ -2020,21 +1801,21 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 )}
               </div>
 
-              <div className="pt-4 border-t border-border dark:border-stone-800 flex justify-end gap-3 shrink-0">
+              <div className="pt-4 flex justify-end gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsBulkMessageModalOpen(false)}
-                  className="px-4 py-2 border border-border dark:border-stone-700 rounded-lg text-xs font-semibold text-foreground/80 dark:text-stone-300 hover:bg-muted/60 cursor-pointer"
+                  className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={bulkMessageLoading || selectedUserIds.length === 0}
-                  className="px-4 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-white disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-4 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {bulkMessageLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  <span>Broadcast Email</span>
+                  <span>Send message</span>
                 </button>
               </div>
             </form>
@@ -2042,52 +1823,22 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
         </div>
       )}
 
-      {/* Recent Action Undo Toast */}
+      {/* Undo for the last bulk action */}
       {recentActionToast && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-sm w-full bg-card dark:bg-stone-900 border border-emerald-200 dark:border-stone-800 rounded-2xl shadow-2xl p-5 animate-slide-up transition-all duration-300">
-          <div className="flex items-start gap-3.5">
-            <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 rounded-xl shrink-0">
-              <RotateCcw className="h-4 w-4 animate-pulse" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <span className="text-[9px] font-extrabold tracking-widest text-emerald-700 dark:text-emerald-400 uppercase">
-                  Recent Bulk Action
-                </span>
-                <button
-                  onClick={() => setRecentActionToast(null)}
-                  className="p-1 text-muted-foreground hover:text-gray-600 dark:hover:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 rounded-lg transition cursor-pointer"
-                  title="Dismiss toast"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <p className="text-xs font-bold text-foreground dark:text-stone-100 mt-2 leading-relaxed">
-                {recentActionToast.message}
-              </p>
-              
-              <div className="mt-4 flex items-center justify-between gap-3 pt-3 border-t border-dashed border-border dark:border-stone-800">
-                <span className="text-[10px] text-muted-foreground dark:text-stone-500 font-medium">
-                  revert bulk changes
-                </span>
-                <button
-                  onClick={handleUndoBulkAction}
-                  disabled={undoLoading}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] dark:bg-stone-800 dark:hover:bg-stone-750 text-white dark:text-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-xs font-extrabold transition-all duration-200 cursor-pointer shadow-md active:scale-98"
-                >
-                  {undoLoading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Undo className="h-3.5 w-3.5" />
-                  )}
-                  <span>Undo</span>
-                </button>
-              </div>
-            </div>
+        <div role="status" className="fixed bottom-6 right-6 z-50 w-full max-w-sm rounded-xl bg-primary p-4 shadow-lg ring-1 ring-secondary">
+          <div className="flex items-start gap-3">
+            <p className="flex-1 text-sm text-secondary">{recentActionToast.message}</p>
+            <button onClick={() => setRecentActionToast(null)} className="cursor-pointer rounded-md p-1 text-fg-quaternary hover:text-fg-quaternary_hover" aria-label="Dismiss">
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="mt-3 flex justify-end">
+            <button onClick={handleUndoBulkAction} disabled={undoLoading} className={`${secondaryBtn} disabled:cursor-not-allowed disabled:opacity-60`}>
+              {undoLoading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Undo className="size-4 text-fg-quaternary" aria-hidden="true" />} Undo
+            </button>
           </div>
         </div>
       )}
-
     </div>
   );
 }
