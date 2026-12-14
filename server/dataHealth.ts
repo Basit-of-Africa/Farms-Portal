@@ -170,6 +170,21 @@ export function buildOwnershipOverview(db: any) {
   const keyCounts = new Map<string, number>();
   farms.forEach(f => keyCounts.set(farmKeyOf(f.name || ''), (keyCounts.get(farmKeyOf(f.name || '')) || 0) + 1));
 
+  // Paid returns per plot, and managers per estate, for the estate summaries
+  const paidByPlot = new Map<string, number>();
+  (db.financials || []).forEach((fin: any) => {
+    if (String(fin.status) === 'paid') paidByPlot.set(fin.plotId, (paidByPlot.get(fin.plotId) || 0) + (Number(fin.payoutAmount) || 0));
+  });
+  const managersByFarm = new Map<string, string[]>();
+  (db.assignments || []).forEach((a: any) => {
+    if (a.isActive === false) return;
+    const m = userById.get(a.managerId);
+    if (!m || m.isActive === false) return;
+    const list = managersByFarm.get(a.farmId) || [];
+    if (!list.includes(m.name)) list.push(m.name);
+    managersByFarm.set(a.farmId, list);
+  });
+
   const farmRows = farms
     .map(f => {
       const farmPlots = plots.filter(p => p.farmId === f.id);
@@ -185,9 +200,10 @@ export function buildOwnershipOverview(db: any) {
           const p = plotById.get(h.plotId);
           const u = userById.get(h.investorId);
           const key = u ? u.id : `missing:${h.investorId}`;
-          const row = byInvestor.get(key) || { id: u?.id || null, name: u ? u.name : '(account missing)', email: u?.email || '', land: {} as Land, invested: 0, holdings: 0 };
+          const row = byInvestor.get(key) || { id: u?.id || null, name: u ? u.name : '(account missing)', email: u?.email || '', land: {} as Land, invested: 0, returnsPaid: 0, holdings: 0 };
           addLand(row.land, p?.sizeUnit, p?.sizeHectares);
           row.invested += Number(h.investmentAmount) || 0;
+          row.returnsPaid += paidByPlot.get(h.plotId) || 0;
           row.holdings += 1;
           byInvestor.set(key, row);
           invested += Number(h.investmentAmount) || 0;
@@ -206,7 +222,11 @@ export function buildOwnershipOverview(db: any) {
         landText: landText(land),
         holdings: farmHoldings,
         investors,
-        invested
+        invested,
+        returnsPaid: farmPlots.reduce((sum, p) => sum + (paidByPlot.get(p.id) || 0), 0),
+        // Plots with at least one active holding
+        takenPlots: new Set(holdings.filter(h => plotIds.has(h.plotId)).map(h => h.plotId)).size,
+        managers: managersByFarm.get(f.id) || []
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
