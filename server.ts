@@ -14,7 +14,7 @@ import pg from 'pg';
 import { v2 as cloudinary } from 'cloudinary';
 import nodemailer from 'nodemailer';
 import { createServer as createViteServer } from 'vite';
-import { loginDetailsEmail, payoutNoticeEmail } from './server/emailTemplates';
+import { loginDetailsEmail, payoutNoticeEmail, passwordResetEmail } from './server/emailTemplates';
 import { Firestore } from '@google-cloud/firestore';
 import {
   hashPassword,
@@ -30,7 +30,10 @@ import {
   recordLoginFailure,
   clearLoginFailures,
   secretStrippingReplacer,
-  TOKEN_TTL_SECONDS
+  TOKEN_TTL_SECONDS,
+  issueResetToken,
+  verifyResetToken,
+  RESET_TTL_SECONDS
 } from './server/auth';
 import {
   registerPrivacyRoutes,
@@ -1647,24 +1650,32 @@ async function dispatchEmail(
     attachmentType?: string;
     /** The message contains a credential (e.g. temporary password) */
     containsCredentials?: boolean;
+    /** Text (such as a one-time link) left out of the stored copy whenever the email is really sent */
+    secrets?: string[];
   }
 ) {
   const settings = getSettings();
+  const { secrets, ...stored } = extra || {};
   // When the email is really delivered, the stored copy never keeps credentials
-  const redactStoredCopy = !!extra?.containsCredentials && (settings.emailServiceType || 'simulation') !== 'simulation';
+  const realDelivery = (settings.emailServiceType || 'simulation') !== 'simulation';
+  const redactStoredCopy = !!extra?.containsCredentials && realDelivery;
+  const withoutSecrets = (text: string) =>
+    realDelivery && secrets?.length
+      ? secrets.reduce((t, secret) => t.split(secret).join('[removed]').split(escapeHtml(secret)).join('[removed]'), text)
+      : text;
 
   // 1. Appends to internal simulated log (always record so admins can see in outbox tab)
   const newEmail: SimulatedEmail = {
     id: 'email-' + Date.now().toString() + '-' + Math.floor(Math.random() * 1000),
     to,
     subject,
-    body: redactStoredCopy ? redactCredentials(textBody) : textBody,
-    htmlBody: redactStoredCopy ? redactCredentials(htmlBody) : htmlBody,
+    body: withoutSecrets(redactStoredCopy ? redactCredentials(textBody) : textBody),
+    htmlBody: withoutSecrets(redactStoredCopy ? redactCredentials(htmlBody) : htmlBody),
     sentAt: new Date().toISOString(),
     category,
     deliveryStatus: 'simulated',
     isRead: false,
-    ...extra
+    ...stored
   };
   db.simulatedEmails.unshift(newEmail);
 
@@ -2008,6 +2019,120 @@ app.post('/api/auth/change-password', requireAuth, (req, res) => {
   const token = issueToken(user.id, user.tokenVersion || 0);
   setSessionCookie(req, res, token);
   res.json({ success: true, token, user: publicUser(user) });
+});
+
+// Auth - Forgot password: emails a one-time link to choose a new password.
+// The reply is the same whether or not an account matched, so it cannot be
+// used to find out who has an account.
+const lastResetEmailAt = new Map<string, number>();
+// Every reply takes at least this long, so its timing does not show whether
+// an email was sent (that is, whether the account exists).
+const RESET_REPLY_MS = 2500;
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, Math.max(0, ms)));
+
+/**
+ * The address reset links point to. Only APP_URL is trusted: the Host header
+ * comes from the caller, and a forged one would put an attacker's site in the
+ * link. Without APP_URL, links are only built for a local copy (localhost).
+ */
+function resetLinkOrigin(req: express.Request): string | null {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
+  const host = (req.get('host') || '').toLowerCase();
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)) return `${req.protocol}://${host}`;
+  return null;
+}
+
+app.post('/api/auth/forgot-password', async (req, res) => {
+  const identifier = typeof req.body?.identifier === 'string' ? req.body.identifier.trim() : '';
+  const ip = req.ip || 'unknown';
+  if (!identifier) return res.status(400).json({ error: 'Enter your username or email address.' });
+
+  const retryAfter = loginRetryAfter(ip, `reset:${identifier}`);
+  if (retryAfter > 0) {
+    res.setHeader('Retry-After', String(retryAfter));
+    return res.status(429).json({ error: `Too many requests. Try again in ${Math.ceil(retryAfter / 60)} minute(s).` });
+  }
+  recordLoginFailure(ip, `reset:${identifier}`);
+
+  const replyAt = Date.now() + RESET_REPLY_MS;
+  const done = async () => {
+    await wait(replyAt - Date.now());
+    res.json({
+      success: true,
+      message: 'If that matches an account, we have emailed a link to choose a new password. Check your inbox and spam folder.'
+    });
+  };
+
+  const wanted = identifier.toLowerCase();
+  const matches = db.users.filter(u =>
+    (u.username || '').toLowerCase() === wanted || (u.email || '').toLowerCase() === wanted);
+  // An email shared by several accounts: only an exact username says which one
+  const user = matches.length === 1 ? matches[0] : matches.find(u => (u.username || '').toLowerCase() === wanted);
+  if (!user || user.isActive === false || user.privacy?.anonymisedAt || !user.email) return done();
+
+  // At most one email per account every two minutes
+  const last = lastResetEmailAt.get(user.id) || 0;
+  if (Date.now() - last < 2 * 60 * 1000) return done();
+  lastResetEmailAt.set(user.id, Date.now());
+
+  const origin = resetLinkOrigin(req);
+  if (!origin) {
+    console.error('Password reset email not sent: set APP_URL to the portal address so reset links can be built safely.');
+    return done();
+  }
+
+  const settings = getSettings();
+  const privacy = getPrivacySettings(settings);
+  const resetUrl = `${origin}/reset-password?token=${encodeURIComponent(issueResetToken(user))}`;
+  const email = passwordResetEmail({
+    portalName: settings.portalName || 'Adubiaro Farm Portal',
+    name: user.name,
+    username: user.username,
+    resetUrl,
+    expiresInMinutes: Math.round(RESET_TTL_SECONDS / 60),
+    contactEmail: privacy.controllerEmail || privacy.dpoEmail || ''
+  });
+  recordAudit(db, null, 'auth.password_reset_requested', { targetType: 'user', targetId: user.id, req });
+  const sending = dispatchEmail(user.email, email.subject, email.text, email.html, 'Password Reset', {
+    recipientId: user.id,
+    relatedType: 'welcome',
+    relatedId: user.id,
+    secrets: [resetUrl]
+  })
+    .catch(err => console.error('Password reset email failed:', err))
+    .finally(() => saveDb());
+  // Wait for the send, but never past the fixed reply time
+  await Promise.race([sending, wait(replyAt - Date.now())]);
+  await done();
+});
+
+// Auth - Choose a new password with the link from the reset email
+app.post('/api/auth/reset-password', (req, res) => {
+  const { token, newPassword } = req.body || {};
+  const user = verifyResetToken(token, id => db.users.find(u => u.id === id));
+  if (!user || user.isActive === false || user.privacy?.anonymisedAt) {
+    return res.status(400).json({ error: 'This link has expired or has already been used. Ask for a new one from the sign-in page.' });
+  }
+  const weakness = validatePasswordStrength(newPassword);
+  if (weakness) return res.status(400).json({ error: weakness });
+
+  // Also signs out every other session and retires any other reset links
+  setUserPassword(user, newPassword, false);
+  for (const email of db.simulatedEmails) {
+    if (email.recipientId === user.id && email.containsCredentials) {
+      email.body = redactCredentials(email.body);
+      email.htmlBody = redactCredentials(email.htmlBody);
+      email.containsCredentials = false;
+    }
+  }
+  clearLoginFailures(req.ip || 'unknown', user.username);
+  lastResetEmailAt.delete(user.id);
+  recordAudit(db, user, 'auth.password_reset', { targetType: 'user', targetId: user.id, req });
+  saveDb();
+
+  const sessionToken = issueToken(user.id, user.tokenVersion || 0);
+  setSessionCookie(req, res, sessionToken);
+  res.json({ success: true, token: sessionToken, user: publicUser(user) });
 });
 
 // Auth - Current User Status (also refreshes the file-download session cookie)

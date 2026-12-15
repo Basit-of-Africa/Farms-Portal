@@ -183,6 +183,46 @@ export function loginDetailsEmail(i: LoginDetailsInput): { subject: string; html
   };
 }
 
+export interface PasswordResetInput {
+  portalName: string;
+  name: string;
+  username: string;
+  /** The one-time link to choose a new password */
+  resetUrl: string;
+  /** Minutes until the link stops working */
+  expiresInMinutes: number;
+  contactEmail?: string;
+}
+
+/** The email sent from "Forgot password?" on the sign-in page. */
+export function passwordResetEmail(i: PasswordResetInput): { subject: string; html: string; text: string } {
+  const firstName = (i.name || '').trim().split(/\s+/)[0] || 'there';
+  const expiry = i.expiresInMinutes % 60 === 0
+    ? `${i.expiresInMinutes / 60} hour${i.expiresInMinutes === 60 ? '' : 's'}`
+    : `${i.expiresInMinutes} minutes`;
+  const { html, text } = renderEmail({
+    portalName: i.portalName,
+    logoUrl: logoUrlFor(i.resetUrl),
+    preheader: `Choose a new password for the ${i.portalName}. The link works for ${expiry}.`,
+    heading: 'Reset your password',
+    intro: [
+      `Hello ${firstName},`,
+      `We received a request to reset the password for your ${i.portalName} account.`
+    ],
+    details: [{ label: 'Username', value: i.username }],
+    button: { label: 'Choose a new password', url: i.resetUrl },
+    outro: [
+      `The link works once and stops working after ${expiry}.`,
+      i.contactEmail
+        ? `If you didn't ask to reset your password, you can ignore this email and your password won't change. If you're worried, contact us at ${i.contactEmail}.`
+        : `If you didn't ask to reset your password, you can ignore this email and your password won't change.`,
+      'We will never ask you for your password by phone, text or email.'
+    ],
+    footer: `${i.portalName}. This email contains a link to your account, so please do not forward it.`
+  });
+  return { subject: `Reset your password for the ${i.portalName}`, html, text };
+}
+
 export interface PayoutNoticeItem {
   label: string; // e.g. "Q1 2027 · Adubiaro Estate, A-01"
   amount: number;

@@ -292,7 +292,8 @@ export default function App() {
     return <PrivacyNoticePage />;
   }
 
-  if (!currentUser || !authToken) {
+  // The link from a password reset email opens the reset form, even in a browser that is signed in
+  if (!currentUser || !authToken || window.location.pathname === '/reset-password') {
     return <Login onLoginSuccess={handleLoginSuccess} />;
   }
 
