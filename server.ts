@@ -2025,6 +2025,23 @@ app.post('/api/auth/change-password', requireAuth, (req, res) => {
 // The reply is the same whether or not an account matched, so it cannot be
 // used to find out who has an account.
 const lastResetEmailAt = new Map<string, number>();
+// Every reply takes at least this long, so its timing does not show whether
+// an email was sent (that is, whether the account exists).
+const RESET_REPLY_MS = 2500;
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, Math.max(0, ms)));
+
+/**
+ * The address reset links point to. Only APP_URL is trusted: the Host header
+ * comes from the caller, and a forged one would put an attacker's site in the
+ * link. Without APP_URL, links are only built for a local copy (localhost).
+ */
+function resetLinkOrigin(req: express.Request): string | null {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
+  const host = (req.get('host') || '').toLowerCase();
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)) return `${req.protocol}://${host}`;
+  return null;
+}
+
 app.post('/api/auth/forgot-password', async (req, res) => {
   const identifier = typeof req.body?.identifier === 'string' ? req.body.identifier.trim() : '';
   const ip = req.ip || 'unknown';
@@ -2037,10 +2054,14 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   }
   recordLoginFailure(ip, `reset:${identifier}`);
 
-  const done = () => res.json({
-    success: true,
-    message: 'If that matches an account, we have emailed a link to choose a new password. Check your inbox and spam folder.'
-  });
+  const replyAt = Date.now() + RESET_REPLY_MS;
+  const done = async () => {
+    await wait(replyAt - Date.now());
+    res.json({
+      success: true,
+      message: 'If that matches an account, we have emailed a link to choose a new password. Check your inbox and spam folder.'
+    });
+  };
 
   const wanted = identifier.toLowerCase();
   const matches = db.users.filter(u =>
@@ -2054,9 +2075,15 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   if (Date.now() - last < 2 * 60 * 1000) return done();
   lastResetEmailAt.set(user.id, Date.now());
 
+  const origin = resetLinkOrigin(req);
+  if (!origin) {
+    console.error('Password reset email not sent: set APP_URL to the portal address so reset links can be built safely.');
+    return done();
+  }
+
   const settings = getSettings();
   const privacy = getPrivacySettings(settings);
-  const resetUrl = `${portalUrl(req)}/reset-password?token=${encodeURIComponent(issueResetToken(user))}`;
+  const resetUrl = `${origin}/reset-password?token=${encodeURIComponent(issueResetToken(user))}`;
   const email = passwordResetEmail({
     portalName: settings.portalName || 'Adubiaro Farm Portal',
     name: user.name,
@@ -2065,19 +2092,18 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     expiresInMinutes: Math.round(RESET_TTL_SECONDS / 60),
     contactEmail: privacy.controllerEmail || privacy.dpoEmail || ''
   });
-  try {
-    await dispatchEmail(user.email, email.subject, email.text, email.html, 'Password Reset', {
-      recipientId: user.id,
-      relatedType: 'welcome',
-      relatedId: user.id,
-      secrets: [resetUrl]
-    });
-  } catch (err) {
-    console.error('Password reset email failed:', err);
-  }
   recordAudit(db, null, 'auth.password_reset_requested', { targetType: 'user', targetId: user.id, req });
-  saveDb();
-  done();
+  const sending = dispatchEmail(user.email, email.subject, email.text, email.html, 'Password Reset', {
+    recipientId: user.id,
+    relatedType: 'welcome',
+    relatedId: user.id,
+    secrets: [resetUrl]
+  })
+    .catch(err => console.error('Password reset email failed:', err))
+    .finally(() => saveDb());
+  // Wait for the send, but never past the fixed reply time
+  await Promise.race([sending, wait(replyAt - Date.now())]);
+  await done();
 });
 
 // Auth - Choose a new password with the link from the reset email
