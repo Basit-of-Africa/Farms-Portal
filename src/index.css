@@ -13,6 +13,22 @@
 :root {
   /* Used by --font-body in theme.css */
   --font-inter: "Inter Variable";
+
+  /*
+   * Shades of the company's brand colour used by the menu, top bar and a few
+   * older screens. These are the original greens; a company with its own brand
+   * colour gets shades worked out from it (src/lib/brandTheme.ts).
+   */
+  --brand-ink: #07140e;
+  --brand-deep: #143427;
+  --brand-dark: #1b4332;
+  --brand-mid: #2d6a4f;
+  --brand-hover: #40916c;
+  --brand-light: #52b788;
+  --brand-soft: #74c69d;
+  --brand-pale: #a9c7b6;
+  --brand-mist: #cfe3d7;
+  --brand-tint: #e8f5e9;
 }
 
 /*

@@ -10,8 +10,8 @@
  * Bump CACHE_NAME when this file's caching rules change: old caches are
  * deleted on activation.
  */
-const CACHE_NAME = 'adubiaro-portal-v3';
-const SHELL = ['/', '/icon-192.png', '/logo.png', '/manifest.json'];
+const CACHE_NAME = 'portal-v4';
+const SHELL = ['/', '/manifest.json'];
 
 self.addEventListener('install', event => {
   event.waitUntil(

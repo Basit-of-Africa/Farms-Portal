@@ -48,17 +48,17 @@ export default function Sidebar({
   ];
 
   const initials = user.name.split(' ').filter(Boolean).slice(0, 2).map(n => n[0]).join('').toUpperCase();
-  const secondaryAction = 'w-full flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-sm text-[#cfe3d7] hover:bg-white/5 hover:text-white transition cursor-pointer';
+  const secondaryAction = 'w-full flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-sm text-(--brand-mist) hover:bg-white/5 hover:text-white transition cursor-pointer';
 
   return (
     <aside
       id="portal-sidebar"
-      className={`fixed top-0 left-0 w-[240px] h-screen bg-[#143427] text-white flex flex-col z-50 transition-transform duration-200 lg:translate-x-0 ${isOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full'}`}
+      className={`fixed top-0 left-0 w-[240px] h-screen bg-(--brand-deep) text-white flex flex-col z-50 transition-transform duration-200 lg:translate-x-0 ${isOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full'}`}
     >
       <div className="flex items-center justify-between px-5 pt-6 pb-6">
         <div className="flex items-center gap-2.5">
-          <Sprout className="h-5 w-5 text-[#74c69d]" aria-hidden="true" />
-          <span className="font-bold text-base">{logoText || 'Adubiaro Farms'}</span>
+          <Sprout className="h-5 w-5 text-(--brand-soft)" aria-hidden="true" />
+          <span className="font-bold text-base">{logoText}</span>
         </div>
         {onClose && (
           <button
@@ -85,7 +85,7 @@ export default function Sidebar({
                 onClose?.();
               }}
               className={`w-full text-left px-3 min-h-[44px] rounded-lg text-sm transition cursor-pointer ${
-                active ? 'bg-white/10 text-white font-semibold' : 'text-[#cfe3d7] hover:bg-white/5 hover:text-white'
+                active ? 'bg-white/10 text-white font-semibold' : 'text-(--brand-mist) hover:bg-white/5 hover:text-white'
               }`}
             >
               {item.label}
@@ -99,13 +99,13 @@ export default function Sidebar({
           {user.profilePhoto ? (
             <img src={user.profilePhoto} alt="" className="w-8 h-8 rounded-full object-cover" referrerPolicy="no-referrer" />
           ) : (
-            <span className="w-8 h-8 rounded-full bg-[#2d6a4f] flex items-center justify-center text-xs font-semibold" aria-hidden="true">
+            <span className="w-8 h-8 rounded-full bg-(--brand-mid) flex items-center justify-center text-xs font-semibold" aria-hidden="true">
               {initials}
             </span>
           )}
           <div className="min-w-0">
             <div className="text-sm font-semibold truncate">{user.name}</div>
-            <div className="text-xs text-[#a9c7b6]">{ROLE_LABELS[user.role] || 'User'}</div>
+            <div className="text-xs text-(--brand-pale)">{ROLE_LABELS[user.role] || 'User'}</div>
           </div>
         </div>
 

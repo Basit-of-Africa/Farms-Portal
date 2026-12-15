@@ -3,14 +3,17 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import { Toaster } from './components/ui/sonner';
 import { ConfirmProvider } from './components/ui/confirm';
+import { BrandingProvider } from './lib/branding';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ConfirmProvider>
-      <App />
-      <Toaster />
-    </ConfirmProvider>
+    <BrandingProvider>
+      <ConfirmProvider>
+        <App />
+        <Toaster />
+      </ConfirmProvider>
+    </BrandingProvider>
   </StrictMode>,
 );
 

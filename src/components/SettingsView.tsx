@@ -16,6 +16,8 @@ import { User, UserRole, SystemSettings } from '../types';
 import { useConfirm } from './ui/confirm';
 import DangerZone from './DangerZone';
 import DataHealthCard from './DataHealthCard';
+import BrandingSettingsCard from './BrandingSettingsCard';
+import { useBranding, fileSlug } from '../lib/branding';
 
 interface SettingsViewProps {
   user: User;
@@ -27,6 +29,7 @@ interface SettingsViewProps {
 type SettingsTab = 'config' | 'backups' | 'roles' | 'branding' | 'emails';
 
 export default function SettingsView({ user, token, triggerRefreshSignal, refreshSignal }: SettingsViewProps) {
+  const { branding } = useBranding();
   const confirmDialog = useConfirm();
   const [activeSubTab, setActiveSubTab] = useState<SettingsTab>('config');
 
@@ -83,10 +86,10 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
   const [smtpSecure, setSmtpSecure] = useState<boolean>(false);
   const [smtpUser, setSmtpUser] = useState<string>('');
   const [smtpPass, setSmtpPass] = useState<string>('');
-  const [smtpFrom, setSmtpFrom] = useState<string>('noreply@adubiaro.com');
+  const [smtpFrom, setSmtpFrom] = useState<string>('');
   const [brevoApiKey, setBrevoApiKey] = useState<string>('');
-  const [brevoSenderEmail, setBrevoSenderEmail] = useState<string>('noreply@adubiaro.com');
-  const [brevoSenderName, setBrevoSenderName] = useState<string>('Adubiaro Farms');
+  const [brevoSenderEmail, setBrevoSenderEmail] = useState<string>('');
+  const [brevoSenderName, setBrevoSenderName] = useState<string>('');
 
   const [testRecipientEmail, setTestRecipientEmail] = useState<string>('');
   const [testingEmail, setTestingEmail] = useState<boolean>(false);
@@ -102,10 +105,10 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
       setSmtpSecure(sysSettings.smtpSecure !== undefined ? sysSettings.smtpSecure : false);
       setSmtpUser(sysSettings.smtpUser || '');
       setSmtpPass(sysSettings.smtpPass || '');
-      setSmtpFrom(sysSettings.smtpFrom || 'noreply@adubiaro.com');
+      setSmtpFrom(sysSettings.smtpFrom || '');
       setBrevoApiKey(sysSettings.brevoApiKey || '');
-      setBrevoSenderEmail(sysSettings.brevoSenderEmail || 'noreply@adubiaro.com');
-      setBrevoSenderName(sysSettings.brevoSenderName || 'Adubiaro Farms');
+      setBrevoSenderEmail(sysSettings.brevoSenderEmail || '');
+      setBrevoSenderName(sysSettings.brevoSenderName || sysSettings.companyName || '');
     }
   }, [sysSettings]);
 
@@ -333,8 +336,8 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
         "email": "benson@oilpalm.com",
         "phone": "+2348031111111",
         "password": "BensonSecret2026",
-        "farmEstate": "Adubiaro Oil Palm Estate",
-        "farmLocation": "Adubiaro City",
+        "farmEstate": "Example Oil Palm Estate",
+        "farmLocation": "Akure",
         "farmState": "Ondo",
         "farmDescription": "Premium oil palm cultivation estate",
         "farmDateEstablished": "2025-01-15",
@@ -391,7 +394,7 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `adubiaro-system-backup-${new Date().toISOString().split('T')[0]}-${Date.now()}.json`;
+      a.download = `${fileSlug(branding)}-system-backup-${new Date().toISOString().split('T')[0]}-${Date.now()}.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1101,7 +1104,9 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
               {saveSysSuccess && <Notice tone="success">{saveSysSuccess}</Notice>}
               {saveSysError && <Notice tone="error">{saveSysError}</Notice>}
 
-              <Card title="Name" subtitle="Changes are saved when you leave the field.">
+              <BrandingSettingsCard token={token} settings={sysSettings} onSaved={fetchSysSettings} />
+
+              <Card title="Portal name" subtitle="Changes are saved when you leave the field.">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <Field label="Portal name" hint="Used in emails and the browser tab.">
                     <input
@@ -1110,7 +1115,7 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
                       onChange={(e) => setSysSettings({ ...sysSettings, portalName: e.target.value })}
                       onBlur={() => handleSaveSettings({ ...sysSettings, portalName: sysSettings.portalName })}
                       className={inputCls}
-                      placeholder="Adubiaro Estates Portal"
+                      placeholder="e.g. Green Valley Farms portal"
                     />
                   </Field>
                   <Field label="Name in the menu" hint="Shown at the top of the side menu. Keep it short.">
@@ -1120,7 +1125,7 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
                       onChange={(e) => setSysSettings({ ...sysSettings, logoText: e.target.value })}
                       onBlur={() => handleSaveSettings({ ...sysSettings, logoText: sysSettings.logoText })}
                       className={inputCls}
-                      placeholder="Adubiaro"
+                      placeholder="e.g. Green Valley"
                     />
                   </Field>
                 </div>
@@ -1212,7 +1217,7 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
                         <Field label="Password">
                           <input type="password" required value={smtpPass} onChange={(e) => setSmtpPass(e.target.value)} className={inputCls} />
                         </Field>
-                        <Field label="Send from" hint='For example: Adubiaro Farms <noreply@adubiaro.com>'>
+                        <Field label="Send from" hint='For example: Green Valley Farms <noreply@greenvalley.com>'>
                           <input type="text" required value={smtpFrom} onChange={(e) => setSmtpFrom(e.target.value)} className={inputCls} />
                         </Field>
                         <label htmlFor="smtpSecureCheckbox" className="flex items-center gap-2.5 self-end pb-2.5 text-sm text-secondary cursor-pointer">
@@ -1233,7 +1238,7 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
                           <input type="email" required value={brevoSenderEmail} onChange={(e) => setBrevoSenderEmail(e.target.value)} className={inputCls} placeholder="noreply@yourdomain.com" />
                         </Field>
                         <Field label="Send from (name)">
-                          <input type="text" required value={brevoSenderName} onChange={(e) => setBrevoSenderName(e.target.value)} className={inputCls} placeholder="Adubiaro Farms" />
+                          <input type="text" required value={brevoSenderName} onChange={(e) => setBrevoSenderName(e.target.value)} className={inputCls} placeholder="e.g. Green Valley Farms" />
                         </Field>
                       </div>
                     )}

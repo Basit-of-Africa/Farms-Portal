@@ -28,6 +28,7 @@ import { PageTitle } from './ui/summary';
 import { MetricCard, Segmented, compactNaira, percent } from './dashboard/kit';
 import { formatNaira } from '../lib/utils';
 import { useConfirm } from './ui/confirm';
+import { useBranding, displayName, fileSlug } from '../lib/branding';
 
 interface InvestorsViewProps {
   user: UserType;
@@ -54,6 +55,7 @@ const secondaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-primar
 const primaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-solid px-3.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-solid_hover cursor-pointer';
 
 export default function InvestorsView({ user, token, refreshSignal, triggerRefreshSignal, onSelectInvestor }: InvestorsViewProps) {
+  const { branding } = useBranding();
   const confirmDialog = useConfirm();
   const { reviewImport, reviewModal } = useImportReview(token);
 
@@ -585,8 +587,8 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
   const openMessageModal = (investor: UserType) => {
     setSelectedInvestor(investor);
     setMessageForm({
-      subject: `Adubiaro Estates update for ${investor.name}`,
-      body: `Dear ${investor.name},\n\nWe wanted to share an update regarding your investment holdings at Adubiaro Farm Estates...`
+      subject: `${displayName(branding)} update for ${investor.name}`,
+      body: `Dear ${investor.name},\n\nWe wanted to share an update about your investment with ${displayName(branding)}.`
     });
     setIsMessageModalOpen(true);
   };
@@ -617,7 +619,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `adubiaro_investors_directory_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `${fileSlug(branding)}_investors_directory_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -633,7 +635,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', 'adubiaro_investors_bulk_import_template.csv');
+    link.setAttribute('download', `${fileSlug(branding)}_investors_bulk_import_template.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1242,7 +1244,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 <button
                   type="button"
                   onClick={() => setEditForm({ ...editForm, isActive: !editForm.isActive })}
-                  className="text-muted-foreground hover:text-[#52B788]"
+                  className="text-muted-foreground hover:text-(--brand-light)"
                 >
                   {editForm.isActive ? (
                     <ToggleRight className="h-7 w-7 text-emerald-500 cursor-pointer" />
@@ -1328,7 +1330,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
 
             <div className="mt-4 p-3 bg-muted/50 dark:bg-stone-800 border border-border dark:border-stone-800 rounded-xl flex items-center justify-between text-[11px] text-muted-foreground">
               <span>To:</span>
-              <span className="font-bold text-brand-secondary dark:text-[#52B788]">{selectedInvestor.name} ({selectedInvestor.email})</span>
+              <span className="font-bold text-brand-secondary dark:text-(--brand-light)">{selectedInvestor.name} ({selectedInvestor.email})</span>
             </div>
 
             <form onSubmit={handleSendMessage} className="mt-4 space-y-4">
@@ -1339,7 +1341,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Adubiaro Farm Update Q3"
+                  placeholder="e.g. Farm update for Q3"
                   value={messageForm.subject}
                   onChange={(e) => setMessageForm({ ...messageForm, subject: e.target.value })}
                   className="w-full h-11 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
@@ -1366,7 +1368,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 {messageAttachmentPreview ? (
                   <div className="relative border border-border dark:border-stone-800 rounded-xl p-2 bg-muted/40 dark:bg-stone-800 flex items-center gap-3">
                     {messageAttachment?.type.startsWith('video/') ? (
-                      <div className="h-14 w-14 bg-muted dark:bg-stone-700 rounded-lg flex items-center justify-center text-[#2D6A4F] shrink-0">
+                      <div className="h-14 w-14 bg-muted dark:bg-stone-700 rounded-lg flex items-center justify-center text-(--brand-mid) shrink-0">
                         <FileVideo className="h-6 w-6" />
                       </div>
                     ) : (
@@ -1398,8 +1400,8 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                     onClick={() => document.getElementById('message-attachment-input')?.click()}
                     className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-colors ${
                       isDragging
-                        ? 'border-[#2D6A4F] bg-[#2D6A4F]/5 dark:border-[#52B788] dark:bg-[#52B788]/5'
-                        : 'border-border hover:border-[#2D6A4F] bg-muted/40 hover:bg-stone-50/50 dark:border-stone-700 dark:bg-stone-800 dark:hover:border-[#52B788]'
+                        ? 'border-(--brand-mid) bg-(--brand-mid)/5 dark:border-(--brand-light) dark:bg-(--brand-light)/5'
+                        : 'border-border hover:border-(--brand-mid) bg-muted/40 hover:bg-stone-50/50 dark:border-stone-700 dark:bg-stone-800 dark:hover:border-(--brand-light)'
                     }`}
                   >
                     <input
@@ -1474,14 +1476,14 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 </p>
                 <p className="text-muted-foreground dark:text-stone-400 leading-relaxed text-[11px] bg-card dark:bg-stone-900 p-2.5 rounded-lg border border-stone-200/40">
                   ⚡ <b>Register User & Link Plot</b>:<br />
-                  Optionally supply <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">farmEstate</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">plotNumber</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">sizeHectares</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">sizeUnit</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">cropType</code>, and <code className="font-mono text-[10px] text-emerald-700 dark:text-[#52B788]">investmentAmount</code> columns to automatically create and allocate a deeded plot inside the designated farm.
+                  Optionally supply <code className="font-mono text-[10px] text-emerald-700 dark:text-(--brand-light)">farmEstate</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-(--brand-light)">plotNumber</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-(--brand-light)">sizeHectares</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-(--brand-light)">sizeUnit</code>, <code className="font-mono text-[10px] text-emerald-700 dark:text-(--brand-light)">cropType</code>, and <code className="font-mono text-[10px] text-emerald-700 dark:text-(--brand-light)">investmentAmount</code> columns to automatically create and allocate a deeded plot inside the designated farm.
                 </p>
                 <div className="flex justify-between items-center pt-2">
                   <span className="text-[10px] text-muted-foreground font-mono">Optional: phone, password, plot fields</span>
                   <button
                     type="button"
                     onClick={handleDownloadSampleCsv}
-                    className="text-[10px] text-[#2D6A4F] hover:text-brand-secondary dark:text-[#52B788] dark:hover:text-[#40916C] flex items-center gap-1.5 bg-[#52B788]/10 hover:bg-[#52B788]/20 px-3 py-1.5 rounded-lg transition duration-200 cursor-pointer"
+                    className="text-[10px] text-(--brand-mid) hover:text-brand-secondary dark:text-(--brand-light) dark:hover:text-(--brand-hover) flex items-center gap-1.5 bg-(--brand-light)/10 hover:bg-(--brand-light)/20 px-3 py-1.5 rounded-lg transition duration-200 cursor-pointer"
                   >
                     <FileText className="h-3.5 w-3.5" />
                     Download CSV Template
@@ -1509,8 +1511,8 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 onClick={() => document.getElementById('investor-bulk-csv-input')?.click()}
                 className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all duration-300 ${
                   isDraggingCsv
-                    ? 'border-[#2D6A4F] bg-emerald-50/20 dark:border-[#52B788] dark:bg-stone-800/40'
-                    : 'border-border hover:border-[#2D6A4F] bg-muted/40 hover:bg-stone-50/50 dark:border-stone-700 dark:bg-stone-800 dark:hover:border-[#52B788]'
+                    ? 'border-(--brand-mid) bg-emerald-50/20 dark:border-(--brand-light) dark:bg-stone-800/40'
+                    : 'border-border hover:border-(--brand-mid) bg-muted/40 hover:bg-stone-50/50 dark:border-stone-700 dark:bg-stone-800 dark:hover:border-(--brand-light)'
                 }`}
               >
                 <input
@@ -1523,7 +1525,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                     if (file) handleCsvSelect(file);
                   }}
                 />
-                <Upload className={`h-8 w-8 mx-auto mb-2 transition-transform duration-300 ${isDraggingCsv ? 'scale-110 text-[#2D6A4F]' : 'text-muted-foreground'}`} />
+                <Upload className={`h-8 w-8 mx-auto mb-2 transition-transform duration-300 ${isDraggingCsv ? 'scale-110 text-(--brand-mid)' : 'text-muted-foreground'}`} />
                 <p className="text-xs font-semibold text-foreground/80 dark:text-stone-300">
                   {csvFile ? `Selected: ${csvFile.name}` : 'Drag & drop your investor CSV file here, or browse'}
                 </p>
@@ -1759,8 +1761,8 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                   onClick={() => document.getElementById('bulk-msg-attachment-input')?.click()}
                   className={`border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-all duration-300 ${
                     isBulkDragging
-                      ? 'border-[#2D6A4F] bg-emerald-50/20 dark:border-[#52B788] dark:bg-stone-800/40'
-                      : 'border-border hover:border-[#2D6A4F] bg-muted/40 hover:bg-stone-50/50 dark:border-stone-700 dark:bg-stone-800 dark:hover:border-[#52B788]'
+                      ? 'border-(--brand-mid) bg-emerald-50/20 dark:border-(--brand-light) dark:bg-stone-800/40'
+                      : 'border-border hover:border-(--brand-mid) bg-muted/40 hover:bg-stone-50/50 dark:border-stone-700 dark:bg-stone-800 dark:hover:border-(--brand-light)'
                   }`}
                 >
                   <input
@@ -1772,7 +1774,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                       if (file) handleBulkFileChange(file);
                     }}
                   />
-                  <Paperclip className={`h-6 w-6 mx-auto mb-1.5 transition-transform duration-300 ${isBulkDragging ? 'scale-110 text-[#2D6A4F]' : 'text-muted-foreground'}`} />
+                  <Paperclip className={`h-6 w-6 mx-auto mb-1.5 transition-transform duration-300 ${isBulkDragging ? 'scale-110 text-(--brand-mid)' : 'text-muted-foreground'}`} />
                   <p className="text-[11px] font-semibold text-foreground/80 dark:text-stone-300">
                     {bulkMessageAttachment ? `Selected: ${bulkMessageAttachment.name}` : 'Drag & drop any PDF, image or spreadsheet here, or click to browse'}
                   </p>
@@ -1784,7 +1786,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
                 {bulkMessageAttachmentPreview && (
                   <div className="mt-3 p-3 bg-muted/50 dark:bg-stone-800 rounded-lg border border-stone-200/50 dark:border-stone-800 flex items-center justify-between">
                     <div className="flex items-center gap-2 overflow-hidden">
-                      <FileText className="h-4 w-4 text-[#2D6A4F] shrink-0" />
+                      <FileText className="h-4 w-4 text-(--brand-mid) shrink-0" />
                       <span className="text-[11px] text-foreground/80 dark:text-stone-300 truncate">{bulkMessageAttachment?.name}</span>
                     </div>
                     <button

@@ -28,6 +28,8 @@ import {
   type Change,
   type PeriodPoint
 } from './dashboard/kit';
+import { useBranding, displayName, fileSlug } from '../lib/branding';
+import { brandRgb } from '../lib/brandTheme';
 
 const periodOrder: Record<string, number> = {
   'Q1': 1, 'Q2': 2, 'Q3': 3, 'Q4': 4,
@@ -64,6 +66,7 @@ interface FinancialsViewProps {
 }
 
 export default function FinancialsView({ user, token, refreshSignal }: FinancialsViewProps) {
+  const { branding } = useBranding();
   const [financials, setFinancials] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -238,7 +241,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `adubiaro_investment_payouts_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `${fileSlug(branding)}_investment_payouts_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -249,23 +252,24 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
 
     try {
       const doc = new jsPDF();
+      const brandDark = brandRgb(branding.brandColor, 'dark');
 
       // Set document properties
       doc.setProperties({
-        title: 'Adubiaro Farms - Payout Statement',
+        title: `${displayName(branding)} - Payout Statement`,
         subject: 'Payout statement',
-        author: 'Adubiaro Farms',
+        author: displayName(branding),
       });
 
       // 1. Header decoration banner
-      doc.setFillColor(27, 67, 50); // Dark Green (#1B4332)
+      doc.setFillColor(...brandDark); // The brand's dark shade
       doc.rect(0, 0, 210, 35, 'F');
 
       // 2. Header text
       doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(20);
-      doc.text('ADUBIARO FARMS', 14, 18);
+      doc.text(displayName(branding).toUpperCase(), 14, 18);
       
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
@@ -293,7 +297,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
-      doc.setTextColor(27, 67, 50);
+      doc.setTextColor(...brandDark);
       doc.text('SUMMARY', 125, 48);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
@@ -309,7 +313,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
       // 5. Table Title
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(11);
-      doc.setTextColor(27, 67, 50);
+      doc.setTextColor(...brandDark);
       doc.text('PAYOUTS', 14, 84);
 
       // 6. Build autoTable
@@ -341,7 +345,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
         body: tableRows,
         theme: 'grid',
         headStyles: {
-          fillColor: [27, 67, 50], // Brand dark green
+          fillColor: brandDark, // The brand's dark shade
           textColor: [255, 255, 255],
           fontSize: 8,
           fontStyle: 'bold',
@@ -371,7 +375,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
           doc.setFontSize(8);
           doc.setTextColor(150, 150, 150);
           doc.text(
-            `Page ${data.pageNumber} • Adubiaro Farms payout statement`,
+            `Page ${data.pageNumber} • ${displayName(branding)} payout statement`,
             14,
             doc.internal.pageSize.height - 10
           );
@@ -379,7 +383,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
       });
 
       // Save PDF
-      doc.save(`adubiaro_payout_statement_${new Date().toISOString().split('T')[0]}.pdf`);
+      doc.save(`${fileSlug(branding)}_payout_statement_${new Date().toISOString().split('T')[0]}.pdf`);
     } catch (err) {
       console.error('Failed to export PDF:', err);
       toast.error('An error occurred during PDF generation. Please try again.');

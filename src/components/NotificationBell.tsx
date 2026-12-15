@@ -180,10 +180,10 @@ export default function NotificationBell({ user, token, refreshSignal }: Notific
           className="absolute right-0 mt-3.5 w-[calc(100vw-32px)] max-w-sm sm:w-96 bg-card rounded-xl shadow-xl border border-border z-50 overflow-hidden origin-top-right animate-fadeIn"
         >
           {/* Header */}
-          <div className="p-4 border-b border-border bg-[#143427] text-white flex items-center justify-between">
+          <div className="p-4 border-b border-border bg-(--brand-deep) text-white flex items-center justify-between">
             <div>
               <h3 className="font-bold text-sm tracking-wide">Recent Alerts</h3>
-              <p className="text-[10px] text-[#52B788] font-semibold">
+              <p className="text-[10px] text-(--brand-light) font-semibold">
                 {unreadCount} unread notification{unreadCount !== 1 ? 's' : ''}
               </p>
             </div>
@@ -192,7 +192,7 @@ export default function NotificationBell({ user, token, refreshSignal }: Notific
               <button
                 id="btn-mark-all-read"
                 onClick={handleMarkAllRead}
-                className="flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider bg-white/10 hover:bg-white/20 text-[#52B788] rounded-lg transition duration-150 cursor-pointer"
+                className="flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider bg-white/10 hover:bg-white/20 text-(--brand-light) rounded-lg transition duration-150 cursor-pointer"
               >
                 <CheckCheck className="h-3.5 w-3.5" />
                 <span>Mark Clean</span>
@@ -242,10 +242,10 @@ export default function NotificationBell({ user, token, refreshSignal }: Notific
                         {alert.message}
                       </p>
                       <div className="mt-2 flex items-center justify-between">
-                        <span className="text-[9px] font-bold bg-[#E8F5E9] text-[#2D6A4F] px-1.5 py-0.5 rounded uppercase tracking-wider">
+                        <span className="text-[9px] font-bold bg-(--brand-tint) text-(--brand-mid) px-1.5 py-0.5 rounded uppercase tracking-wider">
                           {alert.type.split('_').join(' ')}
                         </span>
-                        <span className="text-[10px] text-[#2D6A4F] font-bold opacity-0 group-hover:opacity-100 flex items-center gap-0.5 transition-opacity">
+                        <span className="text-[10px] text-(--brand-mid) font-bold opacity-0 group-hover:opacity-100 flex items-center gap-0.5 transition-opacity">
                           View details <ChevronRight className="h-3 w-3" />
                         </span>
                       </div>
@@ -262,7 +262,7 @@ export default function NotificationBell({ user, token, refreshSignal }: Notific
       {selectedAlert && (
         <div 
           id="alert-detail-modal"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#07140e]/60 backdrop-blur-sm animate-fadeIn"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-(--brand-ink)/60 backdrop-blur-sm animate-fadeIn"
         >
           <div className="bg-card rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-border">
             {/* Header */}
@@ -270,7 +270,7 @@ export default function NotificationBell({ user, token, refreshSignal }: Notific
               selectedAlert.type === 'roi_payout' ? 'bg-gradient-to-r from-[#D4A017] to-amber-600' :
               selectedAlert.type === 'document_upload' ? 'bg-gradient-to-r from-blue-600 to-indigo-700' :
               selectedAlert.type === 'message_received' ? 'bg-gradient-to-r from-teal-600 to-emerald-700' :
-              'bg-gradient-to-r from-[#143427] to-[#2D6A4F]'
+              'bg-gradient-to-r from-(--brand-deep) to-(--brand-mid)'
             }`}>
               <div>
                 <span className="text-[9.5px] font-extrabold uppercase bg-white/20 tracking-wider px-2.5 py-1 rounded-full text-white">

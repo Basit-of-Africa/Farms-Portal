@@ -248,6 +248,20 @@ export interface SystemSettings {
   brevoSenderEmail?: string;
   brevoSenderName?: string;
   privacy?: PrivacySettings;
+  // Branding (each company's own portal)
+  /** The company's name, e.g. "Acme Farms" */
+  companyName?: string;
+  /** The company's main website, shown on the sign-in page */
+  websiteUrl?: string;
+  /** Brand colour as #rrggbb */
+  brandColor?: string;
+  /** Logo as a PNG, JPEG or WebP data URL */
+  brandLogo?: string;
+  /** Square app icons as PNG data URLs */
+  brandIcon192?: string;
+  brandIcon512?: string;
+  /** False on a new install until the first-run setup is finished */
+  setupCompleted?: boolean;
 }
 
 /** Data-protection configuration (NDPA 2023 / GAID 2025, GDPR and similar laws). */

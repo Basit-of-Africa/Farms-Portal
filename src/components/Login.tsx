@@ -6,7 +6,8 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import { Loader2, Eye, EyeOff, ArrowLeft, Sprout } from 'lucide-react';
+import { useBranding, displayName } from '../lib/branding';
 import { loginSchema, LoginInput, passwordSchema } from '../lib/schemas';
 
 interface LoginProps {
@@ -42,6 +43,7 @@ function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentMessage, setSentMessage] = useState<string | null>(null);
+  const { branding } = useBranding();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,7 +71,7 @@ function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
           <div role="status" className="rounded-lg bg-utility-green-50 px-3.5 py-3 text-sm text-utility-green-700 ring-1 ring-utility-green-200 ring-inset">
             {sentMessage}
           </div>
-          <p className="text-sm text-tertiary">The link works once and stops working after an hour. Didn't get it? Wait a couple of minutes and ask again, or contact the Adubiaro team.</p>
+          <p className="text-sm text-tertiary">The link works once and stops working after an hour. Didn't get it? Wait a couple of minutes and ask again, or contact the {displayName(branding)} team.</p>
           <button type="button" onClick={onBack} className={primaryBtn}>Back to sign in</button>
         </div>
       ) : (
@@ -186,6 +188,8 @@ export default function Login({ onLoginSuccess }: LoginProps) {
     ? new URLSearchParams(window.location.search).get('token') || ''
     : '';
   const [mode, setMode] = useState<'signin' | 'forgot' | 'reset'>(resetToken ? 'reset' : 'signin');
+  const { branding, loaded } = useBranding();
+  const company = displayName(branding);
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const backToSignIn = () => {
@@ -218,17 +222,32 @@ export default function Login({ onLoginSuccess }: LoginProps) {
     <div id="login-stage" className="flex min-h-screen bg-secondary">
       {/* Form side */}
       <div className="flex w-full flex-col px-4 py-8 sm:px-8 lg:w-1/2 lg:px-16">
-        <a
-          href="https://www.adubiarofarms.com"
-          className="inline-flex w-fit items-center gap-2 text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Back to adubiarofarms.com
-        </a>
+        {branding.websiteUrl ? (
+          <a
+            href={branding.websiteUrl}
+            className="inline-flex w-fit items-center gap-2 text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover"
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Back to {branding.websiteLabel}
+          </a>
+        ) : (
+          <span className="h-5" aria-hidden="true" />
+        )}
 
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[440px] rounded-2xl bg-primary px-6 py-8 shadow-xs ring-1 ring-secondary ring-inset sm:px-8 sm:py-10">
-            <img src="/logo.png" alt="Adubiaro Farms" width={444} height={317} className="mx-auto mb-5 h-24 w-auto" />
+            {branding.logoUrl ? (
+              <img src={branding.logoUrl} alt={company} className="mx-auto mb-5 h-24 w-auto max-w-full object-contain" />
+            ) : loaded ? (
+              <div className="mb-6 flex flex-col items-center gap-3">
+                <span className="flex size-12 items-center justify-center rounded-xl bg-brand-solid text-white">
+                  <Sprout className="size-6" aria-hidden="true" />
+                </span>
+                <span className="text-lg font-semibold text-primary">{company}</span>
+              </div>
+            ) : (
+              <div className="mx-auto mb-5 h-24" aria-hidden="true" />
+            )}
             {mode === 'forgot' && <ForgotPasswordForm onBack={backToSignIn} />}
             {mode === 'reset' && (
               <ResetPasswordForm
@@ -239,7 +258,7 @@ export default function Login({ onLoginSuccess }: LoginProps) {
             )}
             {mode === 'signin' && <>
             <h1 className="text-center text-display-xs font-semibold text-primary">Welcome back</h1>
-            <p className="mt-2 text-center text-md text-tertiary">Sign in to your Adubiaro investor portal.</p>
+            <p className="mt-2 text-center text-md text-tertiary">Sign in to your {branding.companyName ? `${branding.companyName} ` : ''}investor portal.</p>
 
             <form onSubmit={handleSubmit(onSubmit)} className="mt-8 flex flex-col gap-5" noValidate>
               <ErrorBox message={serverError} />
@@ -303,7 +322,7 @@ export default function Login({ onLoginSuccess }: LoginProps) {
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-tertiary">
-          <span>© {new Date().getFullYear()} Adubiaro Farms</span>
+          <span>© {new Date().getFullYear()} {company}</span>
           <a href="/privacy" className="font-medium text-tertiary underline underline-offset-4 hover:text-secondary">Privacy notice</a>
         </div>
       </div>

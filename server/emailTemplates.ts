@@ -51,11 +51,15 @@ export interface EmailContent {
   footer: string;
 }
 
-/** The portal's logo, served next to the page the email links to (none for addresses that aren't http(s)). */
-export function logoUrlFor(link: string): string | undefined {
+/**
+ * The company's logo, served next to the page the email links to. None when
+ * the company has no logo, or for addresses that aren't http(s).
+ */
+export function logoUrlFor(link: string, hasLogo = true): string | undefined {
+  if (!hasLogo) return undefined;
   try {
     const u = new URL(link);
-    return /^https?:$/.test(u.protocol) ? `${u.origin}/logo.png` : undefined;
+    return /^https?:$/.test(u.protocol) ? `${u.origin}/brand/logo` : undefined;
   } catch {
     return undefined;
   }
@@ -130,6 +134,8 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
 }
 
 export interface LoginDetailsInput {
+  /** False when the company has no logo to show */
+  hasLogo?: boolean;
   portalName: string;
   name: string;
   username: string;
@@ -159,7 +165,7 @@ export function loginDetailsEmail(i: LoginDetailsInput): { subject: string; html
 
   const { html, text } = renderEmail({
     portalName: i.portalName,
-    logoUrl: logoUrlFor(i.signInUrl),
+    logoUrl: logoUrlFor(i.signInUrl, i.hasLogo !== false),
     preheader: `Your username and temporary password for the ${i.portalName}.`,
     heading: i.hasSignedInBefore ? 'Your new login details' : 'Your login details',
     intro,
@@ -184,6 +190,8 @@ export function loginDetailsEmail(i: LoginDetailsInput): { subject: string; html
 }
 
 export interface PasswordResetInput {
+  /** False when the company has no logo to show */
+  hasLogo?: boolean;
   portalName: string;
   name: string;
   username: string;
@@ -202,7 +210,7 @@ export function passwordResetEmail(i: PasswordResetInput): { subject: string; ht
     : `${i.expiresInMinutes} minutes`;
   const { html, text } = renderEmail({
     portalName: i.portalName,
-    logoUrl: logoUrlFor(i.resetUrl),
+    logoUrl: logoUrlFor(i.resetUrl, i.hasLogo !== false),
     preheader: `Choose a new password for the ${i.portalName}. The link works for ${expiry}.`,
     heading: 'Reset your password',
     intro: [
@@ -239,6 +247,8 @@ const longDate = (iso: string) => {
 /** One email to an investor listing payouts added or changed for them. */
 export function payoutNoticeEmail(i: {
   portalName: string;
+  /** False when the company has no logo to show */
+  hasLogo?: boolean;
   name: string;
   items: PayoutNoticeItem[];
   portalUrl: string;
@@ -253,7 +263,7 @@ export function payoutNoticeEmail(i: {
 
   const { html, text } = renderEmail({
     portalName: i.portalName,
-    logoUrl: i.portalUrl ? logoUrlFor(i.portalUrl) : undefined,
+    logoUrl: i.portalUrl ? logoUrlFor(i.portalUrl, i.hasLogo !== false) : undefined,
     preheader: one ? `${i.items[0].label}: ${describe(i.items[0])}` : `${i.items.length} payouts have been recorded for you.`,
     heading: one ? 'A payout has been recorded for you' : `${i.items.length} payouts have been recorded for you`,
     intro: [`Hello ${firstName},`, `We have recorded the following ${one ? 'payout' : 'payouts'} on the ${i.portalName}.`],

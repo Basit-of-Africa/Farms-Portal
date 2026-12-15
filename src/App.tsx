@@ -27,8 +27,27 @@ import PrivacyCenter from './components/PrivacyCenter';
 import OwnershipOverview from './components/OwnershipOverview';
 import { User, UserRole } from './types';
 import { Sprout, ShieldAlert, ExternalLink, Menu, X, Smartphone } from 'lucide-react';
+import SetupScreen from './components/SetupScreen';
+import { useBranding, displayName } from './lib/branding';
+
+// Where the session is kept in the browser. Older versions used other names;
+// a session saved under them is moved here so nobody is signed out.
+const TOKEN_KEY = 'portal_token';
+const USER_KEY = 'portal_user';
+try {
+  for (const [oldKey, newKey] of [['adubiaro_token', TOKEN_KEY], ['adubiaro_user', USER_KEY]]) {
+    const value = localStorage.getItem(oldKey);
+    if (value !== null) {
+      if (localStorage.getItem(newKey) === null) localStorage.setItem(newKey, value);
+      localStorage.removeItem(oldKey);
+    }
+  }
+} catch {
+  /* storage unavailable */
+}
 
 export default function App() {
+  const { branding } = useBranding();
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
@@ -120,8 +139,8 @@ export default function App() {
   }, [isDarkMode]);
 
   const [portalSettings, setPortalSettings] = useState<any>({
-    portalName: 'Adubiaro Farm Portal',
-    logoText: 'ADUBIARO',
+    portalName: '',
+    logoText: '',
     accentColor: 'emerald',
     announcementBanner: '',
     bannerType: 'none',
@@ -146,8 +165,8 @@ export default function App() {
 
   useEffect(() => {
     // Session restore check: re-validate the stored token with the server
-    const token = localStorage.getItem('adubiaro_token');
-    const userJson = localStorage.getItem('adubiaro_user');
+    const token = localStorage.getItem(TOKEN_KEY);
+    const userJson = localStorage.getItem(USER_KEY);
     if (token && userJson) {
       try {
         setAuthToken(token);
@@ -161,7 +180,7 @@ export default function App() {
           if (!res.ok) return; // 401 is handled by the global interceptor below
           const data = await res.json();
           if (data?.user) {
-            localStorage.setItem('adubiaro_user', JSON.stringify(data.user));
+            localStorage.setItem(USER_KEY, JSON.stringify(data.user));
             setCurrentUser(data.user);
           }
         })
@@ -203,8 +222,8 @@ export default function App() {
   }, []);
 
   const handleLoginSuccess = (token: string, user: User) => {
-    localStorage.setItem('adubiaro_token', token);
-    localStorage.setItem('adubiaro_user', JSON.stringify(user));
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
     setAuthToken(token);
     setCurrentUser(user);
     setActiveTab('dashboard');
@@ -214,8 +233,8 @@ export default function App() {
   const handleLogout = () => {
     // Clear the HttpOnly file-download session cookie
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    localStorage.removeItem('adubiaro_token');
-    localStorage.removeItem('adubiaro_user');
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
     setAuthToken(null);
     setCurrentUser(null);
     setIsChangePasswordOpen(false);
@@ -224,13 +243,13 @@ export default function App() {
   };
   logoutRef.current = handleLogout;
   refreshUserRef.current = () => {
-    const token = localStorage.getItem('adubiaro_token');
+    const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
     fetch('/api/user/me', { headers: { Authorization: `Bearer ${token}` } })
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
         if (data?.user) {
-          localStorage.setItem('adubiaro_user', JSON.stringify(data.user));
+          localStorage.setItem(USER_KEY, JSON.stringify(data.user));
           setCurrentUser(data.user);
         }
       })
@@ -238,8 +257,8 @@ export default function App() {
   };
 
   const handlePasswordChanged = (token: string, user: User) => {
-    localStorage.setItem('adubiaro_token', token);
-    localStorage.setItem('adubiaro_user', JSON.stringify(user));
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
     setAuthToken(token);
     setCurrentUser(user);
     setIsChangePasswordOpen(false);
@@ -247,7 +266,7 @@ export default function App() {
   };
 
   const handleUserUpdated = (user: User) => {
-    localStorage.setItem('adubiaro_user', JSON.stringify(user));
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
     setCurrentUser(user);
   };
 
@@ -290,6 +309,11 @@ export default function App() {
   // Public privacy notice page
   if (window.location.pathname === '/privacy') {
     return <PrivacyNoticePage />;
+  }
+
+  // A new install shows the first-run setup until it is finished
+  if (branding.setupRequired) {
+    return <SetupScreen onDone={handleLoginSuccess} />;
   }
 
   // The link from a password reset email opens the reset form, even in a browser that is signed in
@@ -345,7 +369,7 @@ export default function App() {
       )}
       
       {/* Mobile Top Navigation Headbar */}
-      <header id="mobile-top-bar" className="lg:hidden flex items-center justify-between bg-[#143427] text-white py-2 px-4 sticky top-0 z-30">
+      <header id="mobile-top-bar" className="lg:hidden flex items-center justify-between bg-(--brand-deep) text-white py-2 px-4 sticky top-0 z-30">
         <div className="flex items-center gap-2">
           <button
             id="mobile-menu-toggle"
@@ -355,12 +379,12 @@ export default function App() {
             aria-expanded={isSidebarOpen}
             aria-controls="portal-sidebar"
           >
-            {isSidebarOpen ? <X className="h-6 w-6 text-[#52B788]" /> : <Menu className="h-6 w-6 text-[#52B788]" />}
+            {isSidebarOpen ? <X className="h-6 w-6 text-(--brand-light)" /> : <Menu className="h-6 w-6 text-(--brand-light)" />}
           </button>
           
           <div className="flex items-center gap-2 select-none">
-            <Sprout className="h-5 w-5 text-[#74c69d]" aria-hidden="true" />
-            <span className="font-bold text-base text-white">{portalSettings?.logoText || 'Adubiaro Farms'}</span>
+            <Sprout className="h-5 w-5 text-(--brand-soft)" aria-hidden="true" />
+            <span className="font-bold text-base text-white">{portalSettings?.logoText || displayName(branding)}</span>
           </div>
         </div>
         
@@ -390,7 +414,7 @@ export default function App() {
           setIsSidebarOpen(false);
           setIsChangePasswordOpen(true);
         }}
-        logoText={portalSettings?.logoText}
+        logoText={portalSettings?.logoText || displayName(branding)}
         onInstallApp={handleInstallApp}
         isDarkMode={isDarkMode}
         onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
@@ -399,7 +423,7 @@ export default function App() {
       {/* Mobile Sidebar backdrop */}
       {isSidebarOpen && (
         <div 
-          className="fixed inset-0 bg-[#07140e]/60 backdrop-blur-sm z-45 lg:hidden transition-all duration-300 pointer-events-auto"
+          className="fixed inset-0 bg-(--brand-ink)/60 backdrop-blur-sm z-45 lg:hidden transition-all duration-300 pointer-events-auto"
           onClick={() => setIsSidebarOpen(false)}
           aria-hidden="true"
         />
@@ -633,7 +657,7 @@ export default function App() {
       {isInstallModalOpen && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div 
-            className="bg-white dark:bg-stone-900 border border-[#2D6A4F]/20 dark:border-stone-800 rounded-2xl w-full max-w-md p-6 md:p-8 shadow-2xl relative overflow-hidden text-stone-800 dark:text-stone-100 animate-in fade-in zoom-in duration-200"
+            className="bg-white dark:bg-stone-900 border border-(--brand-mid)/20 dark:border-stone-800 rounded-2xl w-full max-w-md p-6 md:p-8 shadow-2xl relative overflow-hidden text-stone-800 dark:text-stone-100 animate-in fade-in zoom-in duration-200"
             role="dialog"
             aria-modal="true"
             aria-labelledby="pwa-dialog-title"
@@ -647,11 +671,11 @@ export default function App() {
             </button>
 
             <div className="flex items-center gap-3 mb-4">
-              <div className="p-3 bg-[#1B4332]/10 dark:bg-[#52B788]/10 rounded-xl text-[#1B4332] dark:text-[#52B788]">
+              <div className="p-3 bg-(--brand-dark)/10 dark:bg-(--brand-light)/10 rounded-xl text-(--brand-dark) dark:text-(--brand-light)">
                 <Smartphone className="h-6 w-6" />
               </div>
               <div>
-                <h3 id="pwa-dialog-title" className="font-sans font-bold text-lg md:text-xl text-[#1B4332] dark:text-emerald-400">
+                <h3 id="pwa-dialog-title" className="font-sans font-bold text-lg md:text-xl text-(--brand-dark) dark:text-emerald-400">
                   Install Farm Portal App
                 </h3>
                 <p className="text-xs text-stone-500 dark:text-stone-400">
@@ -680,34 +704,34 @@ export default function App() {
 
               {/* Android Chrome */}
               <div className="p-3.5 bg-stone-50 dark:bg-stone-800/40 rounded-lg border border-stone-100 dark:border-stone-800">
-                <h4 className="font-semibold text-xs text-[#1B4332] dark:text-emerald-400 flex items-center gap-2 mb-1.5">
+                <h4 className="font-semibold text-xs text-(--brand-dark) dark:text-emerald-400 flex items-center gap-2 mb-1.5">
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">1</span>
                   Android (Chrome)
                 </h4>
                 <p className="text-xs text-stone-600 dark:text-stone-400 leading-normal pl-7">
-                  Tap the <strong className="text-stone-800 dark:text-stone-200">three-dot menu icon</strong> at the top right of Chrome and select <strong className="text-[#1B4332] dark:text-emerald-400">"Add to Home screen"</strong> or <strong className="text-[#1B4332] dark:text-emerald-400">"Install app"</strong>.
+                  Tap the <strong className="text-stone-800 dark:text-stone-200">three-dot menu icon</strong> at the top right of Chrome and select <strong className="text-(--brand-dark) dark:text-emerald-400">"Add to Home screen"</strong> or <strong className="text-(--brand-dark) dark:text-emerald-400">"Install app"</strong>.
                 </p>
               </div>
 
               {/* iOS Safari */}
               <div className="p-3.5 bg-stone-50 dark:bg-stone-800/40 rounded-lg border border-stone-100 dark:border-stone-800">
-                <h4 className="font-semibold text-xs text-[#1B4332] dark:text-emerald-400 flex items-center gap-2 mb-1.5">
+                <h4 className="font-semibold text-xs text-(--brand-dark) dark:text-emerald-400 flex items-center gap-2 mb-1.5">
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">2</span>
                   iPhone & iPad (Safari)
                 </h4>
                 <p className="text-xs text-stone-600 dark:text-stone-400 leading-normal pl-7">
-                  Tap the <strong className="text-stone-800 dark:text-stone-200">Share button</strong> (square with up arrow), scroll down, and select <strong className="text-[#1B4332] dark:text-emerald-400">"Add to Home Screen"</strong>.
+                  Tap the <strong className="text-stone-800 dark:text-stone-200">Share button</strong> (square with up arrow), scroll down, and select <strong className="text-(--brand-dark) dark:text-emerald-400">"Add to Home Screen"</strong>.
                 </p>
               </div>
 
               {/* Desktop PC */}
               <div className="p-3.5 bg-stone-50 dark:bg-stone-800/40 rounded-lg border border-stone-100 dark:border-stone-800">
-                <h4 className="font-semibold text-xs text-[#1B4332] dark:text-emerald-400 flex items-center gap-2 mb-1.5">
+                <h4 className="font-semibold text-xs text-(--brand-dark) dark:text-emerald-400 flex items-center gap-2 mb-1.5">
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">3</span>
                   Desktop PC (Chrome/Edge)
                 </h4>
                 <p className="text-xs text-stone-600 dark:text-stone-400 leading-normal pl-7">
-                  Click the <strong className="text-[#1B4332] dark:text-emerald-400">Install icon</strong> (computer screen with a down arrow) on the right side of the URL address bar.
+                  Click the <strong className="text-(--brand-dark) dark:text-emerald-400">Install icon</strong> (computer screen with a down arrow) on the right side of the URL address bar.
                 </p>
               </div>
             </div>
@@ -717,7 +741,7 @@ export default function App() {
                 href={window.location.href} 
                 target="_blank" 
                 rel="noopener noreferrer"
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-xs font-semibold bg-[#1B4332] hover:bg-[#2D6A4F] text-white transition-all duration-300 shadow-md text-center cursor-pointer"
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-xs font-semibold bg-(--brand-dark) hover:bg-(--brand-mid) text-white transition-all duration-300 shadow-md text-center cursor-pointer"
               >
                 <ExternalLink className="h-4 w-4" />
                 <span>Open Standalone Tab</span>

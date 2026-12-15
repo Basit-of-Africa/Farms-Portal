@@ -30,7 +30,7 @@ export function usePrivacyNotice(refresh = 0) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mb-7">
-      <h2 className="font-bold text-base text-[#1B4332] dark:text-emerald-400 mb-2">{title}</h2>
+      <h2 className="font-bold text-base text-(--brand-dark) dark:text-emerald-400 mb-2">{title}</h2>
       <div className="text-sm leading-relaxed text-stone-700 dark:text-stone-300 space-y-2">{children}</div>
     </section>
   );
@@ -166,13 +166,13 @@ export default function PrivacyNoticePage() {
   const notice = usePrivacyNotice();
   return (
     <div className="min-h-screen bg-[#FBF9F4] dark:bg-stone-950 px-4 py-10">
-      <div className="max-w-3xl mx-auto bg-white dark:bg-stone-900 rounded-2xl border border-[#2D6A4F]/10 dark:border-stone-800 shadow-sm p-6 md:p-10">
-        <a href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2D6A4F] dark:text-emerald-400 mb-6 hover:underline">
+      <div className="max-w-3xl mx-auto bg-white dark:bg-stone-900 rounded-2xl border border-(--brand-mid)/10 dark:border-stone-800 shadow-sm p-6 md:p-10">
+        <a href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--brand-mid) dark:text-emerald-400 mb-6 hover:underline">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to portal
         </a>
         <div className="flex items-center gap-3 mb-2">
-          <ShieldCheck className="h-7 w-7 text-[#2D6A4F] dark:text-emerald-400" />
-          <h1 className="font-bold text-2xl text-[#1B4332] dark:text-white">Privacy Notice</h1>
+          <ShieldCheck className="h-7 w-7 text-(--brand-mid) dark:text-emerald-400" />
+          <h1 className="font-bold text-2xl text-(--brand-dark) dark:text-white">Privacy Notice</h1>
         </div>
         {notice ? <PrivacyNoticeContent notice={notice} /> : <p className="text-sm text-stone-500">Loading…</p>}
       </div>
