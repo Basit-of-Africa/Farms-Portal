@@ -534,7 +534,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
   if (loading) {
     return (
       <div className="flex items-center justify-center p-12 min-h-[400px]">
-        <div className="animate-spin rounded-full h-10 w-10 border-4 border-[#1B4332] border-t-transparent" />
+        <div className="animate-spin rounded-full h-10 w-10 border-4 border-(--brand-dark) border-t-transparent" />
       </div>
     );
   }
@@ -547,7 +547,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
           <p className="text-sm text-red-700 dark:text-red-300 mt-1">{error}</p>
         </div>
         <div>
-          <button onClick={fetchStatsAndLists} className="px-4 py-2 rounded-lg bg-[#1B4332] text-white text-sm font-semibold cursor-pointer hover:bg-[#2D6A4F]">Try again</button>
+          <button onClick={fetchStatsAndLists} className="px-4 py-2 rounded-lg bg-(--brand-dark) text-white text-sm font-semibold cursor-pointer hover:bg-(--brand-mid)">Try again</button>
         </div>
       </div>
     );
@@ -730,7 +730,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
                     <button onClick={() => onNavigate('ownership')} className={secondaryBtn}>Estates and owners</button>
                   )}
                 >
-                  <div className="overflow-x-auto">
+                  <div className="relative overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-secondary bg-secondary text-xs font-medium text-tertiary">

@@ -19,6 +19,7 @@ import {
   HelpCircle
 } from 'lucide-react';
 import { User as UserType } from '../types';
+import { useBranding, displayName, fileSlug } from '../lib/branding';
 
 interface OnboardingTourProps {
   user: UserType;
@@ -56,6 +57,7 @@ const getVisibleElement = (selectorStr: string): HTMLElement | null => {
 };
 
 export default function OnboardingTour({ user, isOpen, onClose }: OnboardingTourProps) {
+  const { branding } = useBranding();
   const [currentStep, setCurrentStep] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
@@ -64,7 +66,7 @@ export default function OnboardingTour({ user, isOpen, onClose }: OnboardingTour
   const steps: TourStep[] = [
     {
       selector: '',
-      title: `Welcome to Adubiaro, ${user.name.split(' ')[0]}!`,
+      title: `Welcome to ${displayName(branding)}, ${user.name.split(' ')[0]}!`,
       description: "We're thrilled to partner with you. Let's take a brief 1-minute interactive tour of your secure investor suite to show you how to monitor your land assets, track processed payouts, and fetch certified deeds.",
       icon: <Sprout className="h-10 w-10 text-[#D4A017] animate-bounce" />,
       position: 'center'
@@ -108,7 +110,7 @@ export default function OnboardingTour({ user, isOpen, onClose }: OnboardingTour
       selector: '',
       title: "Your Portfolio is Secured",
       description: "You're all set to explore! All transactions, plot boundaries, and quarterly returns are fully synchronized, backed by notarized legal covenants. Enjoy transparent, hassle-free agricultural investment.",
-      icon: <CheckCircle2 className="h-12 w-12 text-[#52B788]" />,
+      icon: <CheckCircle2 className="h-12 w-12 text-(--brand-light)" />,
       position: 'center'
     }
   ];
@@ -322,7 +324,7 @@ export default function OnboardingTour({ user, isOpen, onClose }: OnboardingTour
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-[#07140e]/65 backdrop-blur-[1px] z-40"
+            className="fixed inset-0 bg-(--brand-ink)/65 backdrop-blur-[1px] z-40"
             onClick={currentStep === 0 ? undefined : handleComplete}
           />
         )}
@@ -400,7 +402,7 @@ export default function OnboardingTour({ user, isOpen, onClose }: OnboardingTour
 
               <button
                 onClick={handleNext}
-                className="flex items-center gap-1 px-4 py-2 bg-[#1B4332] hover:bg-[#2D6A4F] text-white rounded-lg text-xs font-bold cursor-pointer transition shadow-sm"
+                className="flex items-center gap-1 px-4 py-2 bg-(--brand-dark) hover:bg-(--brand-mid) text-white rounded-lg text-xs font-bold cursor-pointer transition shadow-sm"
               >
                 <span>{currentStep === 0 ? "Let's Go" : currentStep === steps.length - 1 ? "Finish" : "Next"}</span>
                 {currentStep < steps.length - 1 && <ChevronRight className="h-3.5 w-3.5" />}

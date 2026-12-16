@@ -13,7 +13,7 @@ export const Tabs = TabsPrimitive.Root;
 
 export const TabsList = React.forwardRef<React.ElementRef<typeof TabsPrimitive.List>, React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>>(
   ({ className, ...props }, ref) => (
-    <TabsPrimitive.List ref={ref} className={cn('flex w-full items-center gap-6 overflow-x-auto border-b border-secondary', className)} {...props} />
+    <TabsPrimitive.List ref={ref} className={cn('flex w-full items-center gap-6 relative overflow-x-auto border-b border-secondary', className)} {...props} />
   )
 );
 TabsList.displayName = 'TabsList';

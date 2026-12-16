@@ -213,7 +213,7 @@ export default function InvestorDashboard({ token, onSelectFarm, onOpenPayouts, 
                     </li>
                   ))}
                 </ul>
-                <div className="hidden overflow-x-auto md:block">
+                <div className="hidden relative overflow-x-auto md:block">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-secondary bg-secondary text-xs text-tertiary">

@@ -9,6 +9,7 @@ dotenv.config();
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import multer from 'multer';
 import pg from 'pg';
 import { v2 as cloudinary } from 'cloudinary';
@@ -48,6 +49,7 @@ import { buildHealthReport, buildOwnershipOverview, landText } from './server/da
 import { registerHoldingRoutes, registerEstateMergeRoute } from './server/holdings';
 import { adminAnalytics, investorAnalytics } from './server/dashboardAnalytics';
 import { planPayoutImport } from './server/payoutImport';
+import { DEFAULT_BRAND_COLOR, DEFAULT_PORTAL_NAME, DEFAULT_ICONS_DIR, brandName, portalName as brandPortalName, fileSlug, migrateBranding, publicBranding, validateBranding, parseImageDataUrl, buildManifest, brandIndexHtml, normaliseHex, normaliseWebsite } from './server/branding';
 import {
   User,
   UserRole,
@@ -240,7 +242,7 @@ async function sendSmtpEmail({
   });
 
   await transporter.sendMail({
-    from: from || 'Adubiaro Farms <noreply@adubiaro.com>',
+    from,
     to,
     subject,
     text,
@@ -278,8 +280,8 @@ async function sendBrevoEmail({
     },
     body: JSON.stringify({
       sender: {
-        name: senderName || 'Adubiaro Farms',
-        email: senderEmail || 'noreply@adubiaro.com'
+        name: senderName,
+        email: senderEmail
       },
       to: [{ email: to }],
       subject: subject,
@@ -321,9 +323,9 @@ function getInitialDb(): DatabaseSchema {
         id: 'user-admin',
         username: 'admin',
         role: UserRole.ADMIN,
-        phone: '+2348030012211',
-        email: 'admin@adubiaro.com',
-        name: 'Basit Ajibade',
+        phone: '',
+        email: '',
+        name: 'Administrator',
         isActive: true
       }
     ],
@@ -346,23 +348,39 @@ function getInitialDb(): DatabaseSchema {
       enableEmailSimulation: true,
       minimumPayoutRoi: 2.5,
       allowedCrops: ['Oil Palm (Tenera Hybrid)', 'Coconut (Dwarf Hybrid)', 'Cocoa (Amelonado)', 'Cashew (Anacardium Occidental)'],
-      portalName: 'Adubiaro Farm Portal',
-      logoText: 'ADUBIARO',
+      portalName: DEFAULT_PORTAL_NAME,
+      logoText: '',
       accentColor: 'emerald',
       announcementBanner: '',
       bannerType: 'none',
+      companyName: '',
+      websiteUrl: '',
+      brandColor: DEFAULT_BRAND_COLOR,
+      setupCompleted: false,
       emailServiceType: 'simulation',
       smtpHost: process.env.EMAIL_HOST || '',
       smtpPort: parseInt(process.env.EMAIL_PORT || '587'),
       smtpSecure: process.env.EMAIL_USE_TLS === 'false' ? false : true,
       smtpUser: process.env.EMAIL_HOST_USER || '',
       smtpPass: process.env.EMAIL_HOST_PASSWORD || '',
-      smtpFrom: process.env.DEFAULT_FROM_EMAIL || 'Adubiaro Farms <noreply@adubiaro.com>',
+      smtpFrom: process.env.DEFAULT_FROM_EMAIL || '',
       brevoApiKey: '',
-      brevoSenderEmail: 'noreply@adubiaro.com',
-      brevoSenderName: 'Adubiaro Farms'
+      brevoSenderEmail: '',
+      brevoSenderName: ''
     }
   };
+}
+
+/** The SMTP "From" address: the saved one, or the company name with the SMTP login when that is an email address. */
+function smtpSender(settings: SystemSettings): string {
+  if (settings.smtpFrom) return settings.smtpFrom;
+  if ((settings.smtpUser || '').includes('@')) return `"${brandName(settings).replace(/"/g, '')}" <${settings.smtpUser}>`;
+  throw new Error('Set the "Send from" address under Settings → Email.');
+}
+
+function requireBrevoSender(email: string | undefined): string {
+  if (!email) throw new Error('Set the sender email address under Settings → Email.');
+  return email;
 }
 
 let db: DatabaseSchema = getInitialDb();
@@ -768,8 +786,8 @@ function getSettings(): SystemSettings {
       enableEmailSimulation: true,
       minimumPayoutRoi: 2.5,
       allowedCrops: ['Oil Palm (Tenera Hybrid)', 'Coconut (Dwarf Hybrid)', 'Cocoa (Amelonado)', 'Cashew (Anacardium Occidental)'],
-      portalName: 'Adubiaro Farm Portal',
-      logoText: 'ADUBIARO',
+      portalName: DEFAULT_PORTAL_NAME,
+      logoText: '',
       accentColor: 'emerald',
       announcementBanner: '',
       bannerType: 'none'
@@ -1700,7 +1718,7 @@ async function dispatchEmail(
           secure: settings.smtpSecure !== false,
           user: settings.smtpUser || '',
           pass: settings.smtpPass || '',
-          from: settings.smtpFrom || 'Adubiaro Farms <noreply@adubiaro.com>',
+          from: smtpSender(settings),
           to,
           subject,
           text: textBody,
@@ -1724,8 +1742,8 @@ async function dispatchEmail(
       try {
         await sendBrevoEmail({
           apiKey: settings.brevoApiKey,
-          senderName: settings.brevoSenderName || 'Adubiaro Farms',
-          senderEmail: settings.brevoSenderEmail || 'noreply@adubiaro.com',
+          senderName: settings.brevoSenderName || brandName(settings),
+          senderEmail: requireBrevoSender(settings.brevoSenderEmail),
           to,
           subject,
           text: textBody,
@@ -1781,7 +1799,9 @@ async function sendEmailGroup(jobs: Array<() => Promise<string | undefined>>, co
 }
 
 // AUTHENTICATION MIDDLEWARE
-const SESSION_COOKIE = 'adubiaro_session';
+const SESSION_COOKIE = 'portal_session';
+/** The cookie's name before branding moved into settings; still accepted so nobody is signed out. */
+const LEGACY_SESSION_COOKIE = 'adubiaro_session';
 
 function readCookie(req: express.Request, name: string): string | null {
   const header = req.headers.cookie;
@@ -1814,7 +1834,7 @@ function getAuthenticatedUser(req: express.Request, allowCookie = false): User |
   if (authHeader && authHeader.startsWith('Bearer ')) {
     token = authHeader.slice('Bearer '.length).trim();
   } else if (allowCookie) {
-    token = readCookie(req, SESSION_COOKIE);
+    token = readCookie(req, SESSION_COOKIE) || readCookie(req, LEGACY_SESSION_COOKIE);
   }
   if (!token) return null;
   const payload = verifyToken(token);
@@ -2085,7 +2105,8 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   const privacy = getPrivacySettings(settings);
   const resetUrl = `${origin}/reset-password?token=${encodeURIComponent(issueResetToken(user))}`;
   const email = passwordResetEmail({
-    portalName: settings.portalName || 'Adubiaro Farm Portal',
+    hasLogo: Boolean(getSettings().brandLogo),
+    portalName: brandPortalName(settings),
     name: user.name,
     username: user.username,
     resetUrl,
@@ -2145,6 +2166,7 @@ app.get('/api/user/me', requireAuth, (req, res) => {
 // Auth - Sign out (clears the file-download session cookie)
 app.post('/api/auth/logout', (req, res) => {
   res.clearCookie(SESSION_COOKIE, { path: '/' });
+  res.clearCookie(LEGACY_SESSION_COOKIE, { path: '/' });
   res.json({ success: true });
 });
 
@@ -2558,7 +2580,7 @@ app.get('/api/investor/portfolio', requireAuth, (req, res) => {
       sizeUnit: plot?.sizeUnit || 'acre',
       plotStatus: plot?.status || PlotStatus.ACTIVE,
       farmId: farm?.id || null,
-      farmName: farm?.name || 'Adubiaro Estate',
+      farmName: farm?.name || 'your estate',
       farmLocation: farm?.location || '',
       farmState: farm?.state || '',
       paidReturns: plotPaidReturns
@@ -3393,7 +3415,7 @@ app.get('/api/documents/:id/download', requireAuthAllowCookie, (req, res) => {
   // Fallback stream for built-in or simulated documents
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${doc.fileName}"`);
-  res.send(Buffer.from(`%PDF-1.4\n%-- Adubiaro Secure Server Verification --\n1 0 obj\n<< /Title (${doc.title}) >>\nstream\nSecure investor portal document content.\nUploaded At: ${doc.uploadedAt}\nFile reference: ${doc.id}\nendstream\nendobj\nxref\n0 1\n0000000000 65535 f\ntrailer\n<< /Root 1 0 R >>\n%%EOF`));
+  res.send(Buffer.from(`%PDF-1.4\n%-- Investor portal document --\n1 0 obj\n<< /Title (${doc.title}) >>\nstream\nSecure investor portal document content.\nUploaded At: ${doc.uploadedAt}\nFile reference: ${doc.id}\nendstream\nendobj\nxref\n0 1\n0000000000 65535 f\ntrailer\n<< /Root 1 0 R >>\n%%EOF`));
 });
 
 // Investor individual portfolio / financial payout summaries
@@ -3596,7 +3618,7 @@ app.post('/api/financials/import', requireAuth, async (req, res) => {
   let emailResult = { sent: 0, failed: 0 };
   if (req.body?.emailInvestors && touched.length) {
     const privacy = getPrivacySettings(settings);
-    const portalName = settings.portalName || 'Adubiaro Farm Portal';
+    const portalName = brandPortalName(settings);
     const byInvestor = new Map<string, typeof touched>();
     for (const t of touched) {
       if (!t.row.investorId) continue;
@@ -3606,6 +3628,7 @@ app.post('/api/financials/import', requireAuth, async (req, res) => {
       const investor = db.users.find(u => u.id === investorId && u.isActive !== false);
       if (!investor?.email) return [];
       const email = payoutNoticeEmail({
+    hasLogo: Boolean(getSettings().brandLogo),
         portalName,
         name: investor.name,
         items: list.map(({ row }) => ({
@@ -3722,7 +3745,8 @@ function sendWelcomeEmail(createdUser: User, tempPassword: string, sender: User,
   const settings = getSettings();
   const privacy = getPrivacySettings(settings);
   const email = loginDetailsEmail({
-    portalName: settings.portalName || 'Adubiaro Farm Portal',
+    hasLogo: Boolean(getSettings().brandLogo),
+    portalName: brandPortalName(settings),
     name: createdUser.name,
     username: createdUser.username,
     tempPassword,
@@ -4722,7 +4746,7 @@ app.post('/api/admin/users/:id/message', requireAuth, upload.single('attachment'
         <p>${escapeHtml(String(body)).replace(/\n/g, '<br/>')}</p>
         ${mediaHtml}
         <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;" />
-        <p style="font-size: 11px; color: #888;">This email is dispatched from Adubiaro Farm Estates Private Portal.</p>
+        <p style="font-size: 11px; color: #888;">Sent from the ${escapeHtml(brandPortalName(getSettings()))}.</p>
       </div>`,
       'Direct Communication',
       {
@@ -4818,7 +4842,7 @@ app.post('/api/admin/broadcast', requireAuth, upload.single('attachment'), async
     <p>${escapeHtml(String(body)).replace(/\n/g, '<br/>')}</p>
     ${mediaHtml}
     <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;" />
-    <p style="font-size: 11px; color: #888;">This email is dispatched from Adubiaro Farm Estates Private Portal.${isMarketing ? ' You receive promotional messages because you opted in. You can withdraw consent at any time under Privacy &amp; Data in the portal.' : ''}</p>
+    <p style="font-size: 11px; color: #888;">Sent from the ${escapeHtml(brandPortalName(getSettings()))}.${isMarketing ? ' You receive promotional messages because you opted in. You can withdraw consent at any time under Privacy &amp; Data in the portal.' : ''}</p>
   </div>`;
 
   let skippedNoConsent = 0;
@@ -5055,22 +5079,20 @@ app.post('/api/admin/email/test', requireAuth, async (req, res) => {
   const actualSmtpPass = smtpPass === '__SECURE_PLACEHOLDER__' ? (storedSettings.smtpPass || '') : (smtpPass || '');
   const actualBrevoApiKey = brevoApiKey === '__SECURE_PLACEHOLDER__' ? (storedSettings.brevoApiKey || '') : (brevoApiKey || '');
 
-  const subject = 'Adubiaro Farm Portal — Email Integration Test Successful!';
-  const textBody = 'Hello! This is a test email from your Adubiaro Farm Portal admin dashboard to verify that your email integration settings are configured correctly. If you received this, everything is working perfectly!';
+  const name = brandPortalName(storedSettings);
+  const senderLine = emailServiceType === 'smtp'
+    ? (smtpFrom || smtpUser || '(not set)')
+    : `${brevoSenderName || brandName(storedSettings)} <${brevoSenderEmail || '(not set)'}>`;
+  const subject = `Test email from the ${name}`;
+  const textBody = `This is a test email from the ${name}. If you can read it, emails are set up correctly.\n\nSent with: ${String(emailServiceType).toUpperCase()}\nFrom: ${senderLine}\nAt: ${new Date().toLocaleString()}`;
   const htmlBody = `
-    <div style="font-family: Arial, sans-serif; padding: 20px; color: #333; max-width: 600px; margin: auto; border: 1px solid #eee; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-      <h2 style="color: #1B4332; margin-top: 0;">🎉 Email Setup Successful!</h2>
-      <p>Dear Administrator,</p>
-      <p>This is an automated test email dispatched from your <strong>Adubiaro Farm Portal Control Center</strong>.</p>
-      <div style="background-color: #f4fbf7; border-left: 4px solid #2D6A4F; padding: 15px; margin: 15px 0; border-radius: 4px;">
-        <strong>Configuration Verified:</strong><br/>
-        • <strong>Selected Method:</strong> ${String(emailServiceType).toUpperCase()}<br/>
-        • <strong>Sender Address:</strong> ${emailServiceType === 'smtp' ? (smtpFrom || 'noreply@adubiaro.com') : `${brevoSenderName || 'Adubiaro Farms'} &lt;${brevoSenderEmail || 'noreply@adubiaro.com'}&gt;`}<br/>
-        • <strong>Verified At:</strong> ${new Date().toLocaleString()}
-      </div>
-      <p>Your portal notifications, investor welcome alerts, password settings, and payout alerts will now route seamlessly through this active profile!</p>
-      <p style="font-size: 11px; color: #888; margin-top: 25px; border-top: 1px solid #eee; padding-top: 10px;">
-        Sent from Adubiaro Farm Estate Portal Super Admin panel.
+    <div style="font-family: Arial, sans-serif; padding: 20px; color: #333; max-width: 600px; margin: auto; border: 1px solid #eee; border-radius: 12px;">
+      <h2 style="color: #1B4332; margin-top: 0;">Emails are working</h2>
+      <p>This is a test email from the <strong>${escapeHtml(name)}</strong>. If you can read it, emails are set up correctly.</p>
+      <p style="background-color: #f4fbf7; border-left: 4px solid #2D6A4F; padding: 12px 15px; border-radius: 4px;">
+        Sent with: ${escapeHtml(String(emailServiceType).toUpperCase())}<br/>
+        From: ${escapeHtml(senderLine)}<br/>
+        At: ${escapeHtml(new Date().toLocaleString())}
       </p>
     </div>
   `;
@@ -5096,7 +5118,7 @@ app.post('/api/admin/email/test', requireAuth, async (req, res) => {
         secure: smtpSecure !== false,
         user: smtpUser || '',
         pass: actualSmtpPass,
-        from: smtpFrom || 'Adubiaro Farms <noreply@adubiaro.com>',
+        from: smtpFrom || smtpSender({ ...storedSettings, smtpFrom: '', smtpUser }),
         to: testRecipient,
         subject,
         text: textBody,
@@ -5107,8 +5129,8 @@ app.post('/api/admin/email/test', requireAuth, async (req, res) => {
       if (!actualBrevoApiKey) throw new Error('Brevo API Key is required');
       await sendBrevoEmail({
         apiKey: actualBrevoApiKey,
-        senderName: brevoSenderName || 'Adubiaro Farms',
-        senderEmail: brevoSenderEmail || 'noreply@adubiaro.com',
+        senderName: brevoSenderName || brandName(storedSettings),
+        senderEmail: requireBrevoSender(brevoSenderEmail),
         to: testRecipient,
         subject,
         text: textBody,
@@ -5408,7 +5430,10 @@ app.post('/api/admin/reset-db', requireAuth, async (req, res) => {
     await resetPostgresDb();
   }
   const complianceRecords = { auditLogs: db.auditLogs, dataRequests: db.dataRequests, breachIncidents: db.breachIncidents };
+  const keptSettings = db.settings;
   db = getInitialDb();
+  // The company's settings and branding survive a data reset
+  if (keptSettings) db.settings = keptSettings;
   // Keep the admin performing the reset so they are not locked out
   db.users = [user];
   // Data-protection records must survive resets
@@ -5627,8 +5652,11 @@ app.get('/api/admin/settings', requireAuth, (req, res) => {
     return res.status(403).json({ error: 'Admin access required.' });
   }
   const settings = getSettings();
+  // Images are served from /brand/...; leave the large data URLs out
+  const { brandLogo, brandIcon192, brandIcon512, ...rest } = settings;
   const maskedSettings = {
-    ...settings,
+    ...rest,
+    hasBrandLogo: Boolean(brandLogo),
     smtpPass: settings.smtpPass ? '__SECURE_PLACEHOLDER__' : '',
     brevoApiKey: settings.brevoApiKey ? '__SECURE_PLACEHOLDER__' : ''
   };
@@ -5714,7 +5742,7 @@ app.get('/api/admin/database/export', requireAuth, (req, res) => {
   };
 
   res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Content-Disposition', `attachment; filename=adubiaro-db-export-${Date.now()}.json`);
+  res.setHeader('Content-Disposition', `attachment; filename=${fileSlug(getSettings())}-db-export-${Date.now()}.json`);
   res.send(JSON.stringify(payload, null, 2));
 });
 
@@ -5751,6 +5779,9 @@ app.post('/api/admin/database/import', requireAuth, async (req, res) => {
     importedDb.breachIncidents = mergeById(db.breachIncidents, importedDb.breachIncidents);
     db = importedDb;
     migrateUserCredentials();
+    // A backup from before branding existed gets it now; the portal is already set up
+    migrateBranding(getSettings());
+    getSettings().setupCompleted = true;
 
     // Persist immediately across active channels
     recordAudit(db, user, 'system.database_imported', { req });
@@ -5838,6 +5869,174 @@ app.get('/api/portal/settings', (req, res) => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Branding: each company's name, website, colour and logo
+// ---------------------------------------------------------------------------
+
+/** What the sign-in page and app shell need before anyone signs in. */
+app.get('/api/branding', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(publicBranding(getSettings()));
+});
+
+function sendDataUrlImage(res: express.Response, dataUrl: string | undefined, maxBytes: number): boolean {
+  const image = dataUrl ? parseImageDataUrl(dataUrl, maxBytes) : null;
+  if (!image) return false;
+  res.setHeader('Content-Type', image.mime);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.send(image.buffer);
+  return true;
+}
+
+const serveBrandLogo = (_req: express.Request, res: express.Response) => {
+  if (!sendDataUrlImage(res, getSettings().brandLogo, 1024 * 1024)) res.status(404).end();
+};
+app.get('/brand/logo', serveBrandLogo);
+// Emails sent before branding moved into settings link to /logo.png
+app.get('/logo.png', serveBrandLogo);
+
+function serveBrandIcon(size: 192 | 512) {
+  return (_req: express.Request, res: express.Response) => {
+    const settings = getSettings();
+    if (sendDataUrlImage(res, size === 192 ? settings.brandIcon192 : settings.brandIcon512, 1024 * 1024)) return;
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.sendFile(path.join(DEFAULT_ICONS_DIR, `icon-${size}.png`));
+  };
+}
+app.get('/brand/icon-192.png', serveBrandIcon(192));
+app.get('/brand/icon-512.png', serveBrandIcon(512));
+// Older installs of the app look for the icons at these addresses
+app.get(['/icon-192.png', '/apple-touch-icon.png'], serveBrandIcon(192));
+app.get('/icon-512.png', serveBrandIcon(512));
+
+app.get('/manifest.json', (_req, res) => {
+  res.setHeader('Content-Type', 'application/manifest+json');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.send(JSON.stringify(buildManifest(getSettings()), null, 2));
+});
+
+/** Admins change the branding from Settings → Branding. */
+app.put('/api/admin/branding', requireAuth, (req, res) => {
+  const user = (req as any).user as User;
+  if (user.role !== UserRole.ADMIN) return res.status(403).json({ error: 'Admin access required.' });
+  const { changes, error } = validateBranding(req.body || {});
+  if (error) return res.status(400).json({ error });
+  const settings = getSettings();
+  Object.assign(settings, changes);
+  if (typeof req.body?.logoText === 'string') settings.logoText = req.body.logoText.trim().slice(0, 40);
+  recordAudit(db, user, 'settings.branding_updated', { details: Object.keys(changes).join(', '), req });
+  saveDb();
+  res.json(publicBranding(settings));
+});
+
+// ---------------------------------------------------------------------------
+// First-run setup: a new install asks for the company's details and the first
+// admin account. It is protected by a setup code that only the person who
+// deployed the portal can see (SETUP_CODE, or the code in the server log).
+// ---------------------------------------------------------------------------
+
+const SETUP_CODE = ((process.env.SETUP_CODE || '').trim() || crypto.randomBytes(4).toString('hex')).toUpperCase();
+const normaliseSetupCode = (v: unknown) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+function setupCodeMatches(input: unknown): boolean {
+  const a = Buffer.from(normaliseSetupCode(input));
+  const b = Buffer.from(normaliseSetupCode(SETUP_CODE));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/** Refuses the request unless setup is still pending and the code is right. Returns true when refused. */
+function refuseSetup(req: express.Request, res: express.Response): boolean {
+  if (getSettings().setupCompleted !== false) {
+    res.status(409).json({ error: 'This portal is already set up. Sign in instead.' });
+    return true;
+  }
+  const ip = req.ip || 'unknown';
+  const retryAfter = loginRetryAfter(ip, 'setup');
+  if (retryAfter > 0) {
+    res.setHeader('Retry-After', String(retryAfter));
+    res.status(429).json({ error: `Too many attempts. Try again in ${Math.ceil(retryAfter / 60)} minute(s).` });
+    return true;
+  }
+  if (!setupCodeMatches(req.body?.code)) {
+    recordLoginFailure(ip, 'setup');
+    res.status(400).json({ error: 'That setup code is not right. It is in the server log, or in SETUP_CODE if you set one.' });
+    return true;
+  }
+  return false;
+}
+
+app.post('/api/setup/check-code', (req, res) => {
+  if (refuseSetup(req, res)) return;
+  res.json({ ok: true });
+});
+
+app.post('/api/setup/complete', (req, res) => {
+  if (refuseSetup(req, res)) return;
+  const body = req.body || {};
+
+  const branding = validateBranding({
+    companyName: body.companyName,
+    portalName: body.portalName || (typeof body.companyName === 'string' && body.companyName.trim() ? `${body.companyName.trim()} portal` : undefined),
+    websiteUrl: body.websiteUrl ?? '',
+    brandColor: body.brandColor ?? DEFAULT_BRAND_COLOR,
+    brandLogo: body.brandLogo || undefined,
+    brandIcon192: body.brandIcon192 || undefined,
+    brandIcon512: body.brandIcon512 || undefined
+  });
+  if (branding.error) return res.status(400).json({ error: branding.error, step: 'company' });
+
+  const admin = body.admin || {};
+  const name = typeof admin.name === 'string' ? admin.name.trim().slice(0, 80) : '';
+  const username = typeof admin.username === 'string' ? admin.username.trim().toLowerCase() : '';
+  const email = typeof admin.email === 'string' ? admin.email.trim() : '';
+  if (!name) return res.status(400).json({ error: 'Enter your name.', step: 'admin' });
+  if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+    return res.status(400).json({ error: 'Choose a username of 3 to 32 letters, numbers, dots, dashes or underscores.', step: 'admin' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.', step: 'admin' });
+  const weakness = validatePasswordStrength(admin.password);
+  if (weakness) return res.status(400).json({ error: weakness, step: 'admin' });
+
+  const adminUser = db.users.find(u => u.role === UserRole.ADMIN);
+  if (!adminUser) return res.status(500).json({ error: 'No admin account was found to set up.' });
+  if (db.users.some(u => u.id !== adminUser.id && (u.username || '').toLowerCase() === username)) {
+    return res.status(400).json({ error: 'That username is already taken.', step: 'admin' });
+  }
+
+  const emailSetup = body.email || {};
+  const settings = getSettings();
+  if (emailSetup.serviceType === 'brevo') {
+    const key = typeof emailSetup.brevoApiKey === 'string' ? emailSetup.brevoApiKey.trim() : '';
+    const sender = typeof emailSetup.brevoSenderEmail === 'string' ? emailSetup.brevoSenderEmail.trim() : '';
+    if (!key) return res.status(400).json({ error: 'Enter the Brevo API key, or choose to set up email later.', step: 'email' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender)) return res.status(400).json({ error: 'Enter the email address emails are sent from.', step: 'email' });
+    settings.emailServiceType = 'brevo';
+    settings.brevoApiKey = key;
+    settings.brevoSenderEmail = sender;
+    settings.brevoSenderName = branding.changes.companyName;
+  }
+
+  Object.assign(settings, branding.changes);
+  settings.logoText = branding.changes.companyName || settings.logoText;
+  settings.privacy = { ...(settings.privacy || {}), controllerName: branding.changes.companyName } as SystemSettings['privacy'];
+
+  adminUser.name = name;
+  adminUser.username = username;
+  adminUser.email = email;
+  setUserPassword(adminUser, admin.password, false);
+  settings.setupCompleted = true;
+
+  clearLoginFailures(req.ip || 'unknown', 'setup');
+  recordAudit(db, adminUser, 'system.setup_completed', { req });
+  saveDb();
+  console.log(`✅ Portal set up for ${branding.changes.companyName}.`);
+
+  const token = issueToken(adminUser.id, adminUser.tokenVersion || 0);
+  setSessionCookie(req, res, token);
+  res.json({ success: true, token, user: publicUser(adminUser), branding: publicBranding(settings) });
+});
+
 // INTEGRATE VITE NODE DEV SERVER MIDDLEWARE
 async function startServer() {
   initAuthSecret(DATA_DIR);
@@ -5891,6 +6090,15 @@ async function startServer() {
     console.log('✨ No pre-seeded demo data records found on startup.');
   }
 
+  // Existing portals keep their branding; new installs start the setup screen
+  if (migrateBranding(getSettings())) {
+    console.log('🎨 Branding moved into settings for this existing portal.');
+    dataRemoved = true;
+  }
+  if (getSettings().setupCompleted === false) {
+    console.log(`🧭 This portal is not set up yet. Open it in a browser and enter this setup code: ${SETUP_CODE}`);
+  }
+
   // Storage limitation: purge records older than the configured retention periods
   const retention = runRetention(db, getSettings());
   if (retention.emailsRemoved || retention.auditRemoved) {
@@ -5938,7 +6146,10 @@ async function startServer() {
     const distPath = path.join(process.cwd(), 'dist');
     // Caching: hashed build assets never change; the page and service worker
     // must always be re-checked so a deploy reaches every browser immediately.
+    // The page itself is sent by the handler below, with the company's name in it.
+    const indexHtml = fs.readFileSync(path.join(distPath, 'index.html'), 'utf8');
     app.use(express.static(distPath, {
+      index: false,
       setHeaders: (res, filePath) => {
         const rel = path.relative(distPath, filePath).split(path.sep).join('/');
         if (rel.startsWith('assets/')) {
@@ -5950,7 +6161,7 @@ async function startServer() {
     }));
     app.get('*', (req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.type('html').send(brandIndexHtml(indexHtml, getSettings()));
     });
   }
 

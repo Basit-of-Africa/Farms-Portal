@@ -3,6 +3,7 @@ import { UploadCloud, CheckCircle2, AlertTriangle, Download, FileText, Search } 
 import { parseCsvRecords, INVESTOR_IMPORT_CSV_TEMPLATE } from '../utils/csvParser';
 import { useImportReview } from './ImportReviewModal';
 import { toast } from './ui/sonner';
+import { useBranding, displayName, fileSlug } from '../lib/branding';
 
 const ROLE_NAMES: Record<string, string> = { investor: 'Investor', farm_manager: 'Farm manager', admin: 'Admin' };
 
@@ -12,6 +13,7 @@ interface CSVDataImporterProps {
 }
 
 export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterProps) {
+  const { branding } = useBranding();
   const { reviewImport, reviewModal } = useImportReview(token);
 
   // Navigation tab State
@@ -133,7 +135,7 @@ export default function CSVDataImporter({ token, onSuccess }: CSVDataImporterPro
     }
 
     const dateStr = new Date().toISOString().split('T')[0];
-    const filename = `adubiaro_estates_export_${dateStr}`;
+    const filename = `${fileSlug(branding)}_estates_export_${dateStr}`;
 
     if (exportFormat === 'json') {
       const jsonContent = JSON.stringify(dataToExport, null, 2);

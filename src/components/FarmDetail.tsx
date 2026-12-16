@@ -324,7 +324,7 @@ export default function FarmDetail({ user, token, farmId, onBack, onSelectInvest
         />
       </div>
 
-      <div className="overflow-x-auto border-b border-secondary" role="tablist" aria-label="Estate sections">
+      <div className="relative overflow-x-auto border-b border-secondary" role="tablist" aria-label="Estate sections">
         <div className="flex gap-6">
           {tabs.map(t => (
             <button
