@@ -66,6 +66,23 @@ export default function App() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState<boolean>(false);
 
+  // While the menu is open on a phone, the page behind it stays still, and
+  // Escape closes it.
+  useEffect(() => {
+    if (!isSidebarOpen) return;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      root.style.overflow = previous;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isSidebarOpen]);
+
   // Capture beforeinstallprompt for PWA downloadability
   useEffect(() => {
     const handleBeforeInstallPrompt = (e: any) => {
@@ -423,7 +440,7 @@ export default function App() {
       {/* Mobile Sidebar backdrop */}
       {isSidebarOpen && (
         <div 
-          className="fixed inset-0 bg-(--brand-ink)/60 backdrop-blur-sm z-45 lg:hidden transition-all duration-300 pointer-events-auto"
+          className="fixed inset-0 bg-(--brand-ink)/60 backdrop-blur-sm z-45 lg:hidden touch-none overscroll-none"
           onClick={() => setIsSidebarOpen(false)}
           aria-hidden="true"
         />

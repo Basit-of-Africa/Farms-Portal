@@ -730,7 +730,7 @@ export default function AdminDashboard({ user, token, onNavigate, onSelectFarm, 
                     <button onClick={() => onNavigate('ownership')} className={secondaryBtn}>Estates and owners</button>
                   )}
                 >
-                  <div className="overflow-x-auto">
+                  <div className="relative overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-secondary bg-secondary text-xs font-medium text-tertiary">

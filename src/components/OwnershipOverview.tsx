@@ -249,7 +249,7 @@ export default function OwnershipOverview({ token, onSelectFarm, onSelectInvesto
                       {f.investors.length === 0 ? (
                         <p className="px-4 py-6 text-sm text-tertiary md:px-6">No farm owners in this estate yet.</p>
                       ) : (
-                        <div className="overflow-x-auto">
+                        <div className="relative overflow-x-auto">
                           <table className="w-full min-w-[640px] text-sm">
                             <thead className="bg-secondary text-left text-xs font-medium text-tertiary">
                               <tr>

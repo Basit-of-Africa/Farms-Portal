@@ -703,7 +703,7 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
     <div id="settings-view" className="flex flex-col gap-6">
       <PageTitle title="Settings" subtitle="Payout rules, backups, staff accounts, branding and email." />
 
-      <div className="overflow-x-auto border-b border-secondary" role="tablist" aria-label="Settings sections">
+      <div className="relative overflow-x-auto border-b border-secondary" role="tablist" aria-label="Settings sections">
         <div className="flex gap-6">
           {SETTINGS_TABS.map(t => (
             <button
@@ -890,7 +890,7 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
               {loadingBackups ? (
                 <EmptyNote>Loading…</EmptyNote>
               ) : backups && backups.length > 0 ? (
-                <div className="overflow-x-auto">
+                <div className="relative overflow-x-auto">
                   <table className="w-full min-w-[520px] text-left">
                     <thead className="border-b border-secondary bg-secondary">
                       <tr>
@@ -1026,7 +1026,7 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
               {loadingUsers ? (
                 <EmptyNote>Loading…</EmptyNote>
               ) : usersList && usersList.length > 0 ? (
-                <div className="overflow-x-auto">
+                <div className="relative overflow-x-auto">
                   <table className="w-full min-w-[640px] text-left">
                     <thead className="border-b border-secondary bg-secondary">
                       <tr>

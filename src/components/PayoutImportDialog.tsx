@@ -196,7 +196,7 @@ export default function PayoutImportDialog({ open, onOpenChange, token, onImport
               </p>
             )}
 
-            <div className="overflow-x-auto rounded-xl ring-1 ring-secondary">
+            <div className="relative overflow-x-auto rounded-xl ring-1 ring-secondary">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-secondary bg-secondary text-xs text-tertiary">

@@ -53,9 +53,9 @@ export default function Sidebar({
   return (
     <aside
       id="portal-sidebar"
-      className={`fixed top-0 left-0 w-[240px] h-screen bg-(--brand-deep) text-white flex flex-col z-50 transition-transform duration-200 lg:translate-x-0 ${isOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full'}`}
+      className={`fixed inset-y-0 left-0 w-[240px] max-w-[85vw] h-dvh bg-(--brand-deep) text-white flex flex-col z-50 overscroll-contain transition-transform duration-200 ease-out lg:translate-x-0 ${isOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full'}`}
     >
-      <div className="flex items-center justify-between px-5 pt-6 pb-6">
+      <div className="flex shrink-0 items-center justify-between px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6">
         <div className="flex items-center gap-2.5">
           <Sprout className="h-5 w-5 text-(--brand-soft)" aria-hidden="true" />
           <span className="font-bold text-base">{logoText}</span>
@@ -72,7 +72,7 @@ export default function Sidebar({
         )}
       </div>
 
-      <nav aria-label="Main" className="flex flex-col gap-1 px-3">
+      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3">
         {items.filter(i => i.show).map(item => {
           const active = activeTab === item.tab;
           return (
@@ -94,7 +94,7 @@ export default function Sidebar({
         })}
       </nav>
 
-      <div className="mt-auto px-3 pb-4 pt-3 border-t border-white/10">
+      <div className="shrink-0 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 border-t border-white/10">
         <div className="flex items-center gap-3 px-2 py-3">
           {user.profilePhoto ? (
             <img src={user.profilePhoto} alt="" className="w-8 h-8 rounded-full object-cover" referrerPolicy="no-referrer" />

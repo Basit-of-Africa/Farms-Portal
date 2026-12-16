@@ -942,7 +942,7 @@ export default function InvestorsView({ user, token, refreshSignal, triggerRefre
           </div>
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
             {roleOptions.length > 2 && (
-              <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1 sm:pb-0">
+              <div className="-mx-1 max-w-full relative overflow-x-auto px-1 pb-1 sm:pb-0">
               <Segmented<typeof roleOptions[number]>
                 label="Filter by role"
                 value={roleFilter as typeof roleOptions[number]}

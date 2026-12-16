@@ -96,6 +96,14 @@
     background-color: var(--color-bg-secondary);
     color: var(--color-text-primary);
   }
+
+  /* Installed app: no rubber-band bounce or pull-to-refresh, like a native app */
+  @media (display-mode: standalone) {
+    html,
+    body {
+      overscroll-behavior-y: none;
+    }
+  }
 }
 
 /* Hide default arrows from number inputs. */

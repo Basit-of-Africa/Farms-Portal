@@ -284,7 +284,7 @@ export default function InvestorProfileView({
             {holdings.length === 0 ? (
               <EmptyNote>No farms yet. Use "Add farm" to record one.</EmptyNote>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full min-w-[640px]">
                   <thead className="border-b border-secondary bg-secondary">
                     <tr>
@@ -335,7 +335,7 @@ export default function InvestorProfileView({
             {financials.length === 0 ? (
               <EmptyNote>No payouts recorded yet.</EmptyNote>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full min-w-[720px]">
                   <thead className="border-b border-secondary bg-secondary">
                     <tr>
