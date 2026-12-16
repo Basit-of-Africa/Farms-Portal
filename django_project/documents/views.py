@@ -1,11 +1,13 @@
 from django.shortcuts import render, redirect, get_object_or_045
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.views import View
+from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponseForbidden
 from farms.models import Farm, FarmManagerAssignment, InvestorPlot
 from .models import Document
 from .forms import DocumentUploadForm
 import mimetypes
+from adubiaro_portal.posthog_logs import log_info
 
 class UploadDocumentView(LoginRequiredMixin, UserPassesTestMixin, View):
     def test_func(self):
@@ -45,6 +47,22 @@ class UploadDocumentView(LoginRequiredMixin, UserPassesTestMixin, View):
             document.farm = farm
             document.uploaded_by = request.user
             document.save()
+
+            log_info(
+                'Document uploaded',
+                posthogDistinctId=str(request.user.pk),
+                farm_id=farm.id,
+                document_id=document.id,
+                category=document.category,
+            )
+            client = settings.POSTHOG_MW_CLIENT
+            if client:
+                client.capture('document_uploaded', properties={
+                    'farm_id': farm.id,
+                    'document_id': document.id,
+                    'category': document.category,
+                    'visibility': document.visibility,
+                })
             return redirect('farms:farm_detail', pk=farm.id)
 
         return render(request, 'documents/upload_document.html', {
@@ -103,6 +121,14 @@ class DownloadDocumentView(LoginRequiredMixin, View):
         try:
             mime_type, _ = mimetypes.guess_type(file_path)
             response = FileResponse(open(file_path, 'rb'), content_type=mime_type)
+            client = settings.POSTHOG_MW_CLIENT
+            if client:
+                client.capture('document_downloaded', properties={
+                    'farm_id': document.farm_id,
+                    'document_id': document.id,
+                    'category': document.category,
+                    'visibility': document.visibility,
+                })
             response['Content-Disposition'] = f'attachment; filename="{document.file.name.split("/")[-1]}"'
             return response
         except FileNotFoundError:

@@ -2,9 +2,15 @@
 Django base settings for adubiaro_portal project.
 """
 
+import atexit
+import logging
 from pathlib import Path
 import environ
 import os
+
+from posthog import Posthog
+
+logger = logging.getLogger(__name__)
 
 # Initialize environment parser
 env = environ.Env()
@@ -56,6 +62,29 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+
+# PostHog analytics. Leave the token unset to skip initialization cleanly.
+POSTHOG_PROJECT_TOKEN = env('POSTHOG_PROJECT_TOKEN', default='')
+POSTHOG_HOST = env('POSTHOG_HOST', default='https://us.i.posthog.com')
+
+_posthog_token = (POSTHOG_PROJECT_TOKEN or '').strip()
+if _posthog_token:
+    POSTHOG_MW_CLIENT = Posthog(
+        _posthog_token,
+        host=POSTHOG_HOST,
+        enable_exception_autocapture=True,
+        debug=DEBUG,
+    )
+    atexit.register(POSTHOG_MW_CLIENT.shutdown)
+    # Must come after AuthenticationMiddleware.
+    MIDDLEWARE.append('posthog.integrations.django.PosthogContextMiddleware')
+else:
+    POSTHOG_MW_CLIENT = None
+    if DEBUG:
+        logger.warning(
+            'POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, '
+            'this causes events to be silently missed. This error stops appearing once POSTHOG_PROJECT_TOKEN is configured'
+        )
 
 ROOT_URLCONF = 'adubiaro_portal.urls'
 
