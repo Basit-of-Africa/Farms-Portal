@@ -249,7 +249,10 @@ export function buildManifest(settings: Partial<SystemSettings> | undefined) {
     scope: '/',
     display: 'standalone',
     orientation: 'portrait-primary',
-    background_color: themeColor(settings),
+    // With a logo, the load screen is white like the icon's own background, so
+    // the logo shows on its own instead of inside a white square. The default
+    // icon is a green tile, which sits on the brand colour instead.
+    background_color: settings?.brandLogo ? '#ffffff' : themeColor(settings),
     theme_color: themeColor(settings),
     icons: [
       { src: `/brand/icon-512.png?v=${v}`, sizes: '512x512', type: 'image/png', purpose: 'any' },

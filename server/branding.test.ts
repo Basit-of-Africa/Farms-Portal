@@ -113,6 +113,9 @@ test('names, file names, theme colour and app manifest follow the branding', () 
   const m = buildManifest(s);
   assert.equal(m.name, 'Acme investor portal');
   assert.equal(m.short_name, 'Acme Farms & Co');
+  assert.equal(m.background_color, '#742707', 'without a logo the load screen keeps the brand colour');
+  assert.equal(buildManifest({ ...s, brandLogo: 'data:image/png;base64,AA==' }).background_color, '#ffffff', 'with a logo the load screen is white, like the icon');
+  assert.equal(m.theme_color, '#742707');
   assert.equal(themeColor(settings()), '#1b4332', 'the default theme keeps its original value');
 });
 
