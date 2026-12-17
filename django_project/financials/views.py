@@ -1,6 +1,7 @@
 from django.shortcuts import render
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.views import View
+from django.conf import settings
 from farms.models import InvestorPlot
 from .models import FinancialSummary
 
@@ -27,6 +28,10 @@ class InvestorFinancialsView(LoginRequiredMixin, UserPassesTestMixin, View):
             summaries = FinancialSummary.objects.filter(
                 plot_id__in=owned_plot_ids
             ).order_by('-year', '-period')
+
+        client = settings.POSTHOG_MW_CLIENT
+        if client:
+            client.capture('financials_viewed', properties={'summary_count': len(summaries)})
 
         context = {
             'summaries': summaries,
