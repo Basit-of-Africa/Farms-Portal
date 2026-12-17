@@ -49,6 +49,7 @@ import { buildHealthReport, buildOwnershipOverview, landText } from './server/da
 import { registerHoldingRoutes, registerEstateMergeRoute } from './server/holdings';
 import { adminAnalytics, investorAnalytics } from './server/dashboardAnalytics';
 import { planPayoutImport } from './server/payoutImport';
+import { DEMO_ACCOUNTS, DEMO_COMPANY, buildDemoParts, isDemoAccount } from './server/demoData';
 import { DEFAULT_BRAND_COLOR, DEFAULT_PORTAL_NAME, DEFAULT_ICONS_DIR, brandName, portalName as brandPortalName, fileSlug, migrateBranding, publicBranding, validateBranding, parseImageDataUrl, buildManifest, brandIndexHtml, normaliseHex, normaliseWebsite } from './server/branding';
 import {
   User,
@@ -1675,7 +1676,7 @@ async function dispatchEmail(
   const settings = getSettings();
   const { secrets, ...stored } = extra || {};
   // When the email is really delivered, the stored copy never keeps credentials
-  const realDelivery = (settings.emailServiceType || 'simulation') !== 'simulation';
+  const realDelivery = !DEMO_MODE && (settings.emailServiceType || 'simulation') !== 'simulation';
   const redactStoredCopy = !!extra?.containsCredentials && realDelivery;
   const withoutSecrets = (text: string) =>
     realDelivery && secrets?.length
@@ -1697,8 +1698,8 @@ async function dispatchEmail(
   };
   db.simulatedEmails.unshift(newEmail);
 
-  // 2. Real dispatch based on configuration
-  const svc = settings.emailServiceType || 'simulation';
+  // 2. Real dispatch based on configuration (never in the demo)
+  const svc = DEMO_MODE ? 'simulation' : settings.emailServiceType || 'simulation';
 
   if (svc === 'smtp') {
     if (settings.smtpHost) {
@@ -1923,6 +1924,51 @@ function setUserPassword(user: User, plain: string, mustChange: boolean) {
   user.tokenVersion = (user.tokenVersion || 0) + 1;
 }
 
+// ---------------------------------------------------------------------------
+// Demo mode (DEMO_MODE=true): a portal for sales demos, filled with a made-up
+// company. It loads the demo data at start and again every night, never sends
+// real email, and keeps the demo sign-in accounts as they are.
+// ---------------------------------------------------------------------------
+const DEMO_MODE = process.env.DEMO_MODE === 'true';
+const DEMO_LOCKED = 'This is part of the demo and cannot be changed here.';
+
+/** True when a visitor may not change this account, so the demo logins keep working. */
+function isLockedDemoAccount(user: User | undefined): boolean {
+  return DEMO_MODE && isDemoAccount(user?.id);
+}
+
+function loadDemoData() {
+  const fresh = getInitialDb();
+  const parts = buildDemoParts(hashPassword);
+  Object.assign(fresh, parts);
+  Object.assign(fresh.settings, {
+    ...DEMO_COMPANY,
+    logoText: DEMO_COMPANY.companyName,
+    setupCompleted: true,
+    emailServiceType: 'simulation',
+    smtpHost: '', smtpUser: '', smtpPass: '', smtpFrom: '',
+    brevoApiKey: '', brevoSenderEmail: '', brevoSenderName: '',
+    databaseMode: 'local_json',
+    announcementBanner: 'This is a demo portal with made-up data. Any changes are cleared every night.',
+    bannerType: 'info'
+  });
+  db = fresh;
+  saveDb();
+  console.log(`🎭 Demo data loaded: ${parts.users.length} people, ${parts.farms.length} estates, ${parts.financials.length} payouts.`);
+}
+
+/** Reloads the demo data every night at 03:00 Lagos time (UTC+1). */
+function scheduleDemoReset() {
+  const now = Date.now();
+  const next = new Date(now);
+  next.setUTCHours(2, 0, 0, 0);
+  if (next.getTime() <= now) next.setUTCDate(next.getUTCDate() + 1);
+  setTimeout(() => {
+    loadDemoData();
+    scheduleDemoReset();
+  }, next.getTime() - now);
+}
+
 /**
  * Credential migration, run after the database is loaded or replaced:
  *  - hashes any legacy plaintext passwords
@@ -2010,6 +2056,7 @@ app.post('/api/auth/login', (req, res) => {
 app.post('/api/auth/change-password', requireAuth, (req, res) => {
   const user = (req as any).user as User;
   const { currentPassword, newPassword } = req.body || {};
+  if (isLockedDemoAccount(user)) return res.status(403).json({ error: `${DEMO_LOCKED} Demo passwords stay the same for everyone.` });
 
   if (!verifyPassword(currentPassword, user.password)) {
     return res.status(400).json({ error: 'Current password is incorrect.' });
@@ -2134,6 +2181,7 @@ app.post('/api/auth/reset-password', (req, res) => {
   if (!user || user.isActive === false || user.privacy?.anonymisedAt) {
     return res.status(400).json({ error: 'This link has expired or has already been used. Ask for a new one from the sign-in page.' });
   }
+  if (isLockedDemoAccount(user)) return res.status(403).json({ error: `${DEMO_LOCKED} Demo passwords stay the same for everyone.` });
   const weakness = validatePasswordStrength(newPassword);
   if (weakness) return res.status(400).json({ error: weakness });
 
@@ -2183,7 +2231,8 @@ registerPrivacyRoutes(app, {
   describeProcessors,
   sendEmail: (to, subject, text, html, category, extra) => {
     dispatchEmail(to, subject, text, html, category, extra).catch(err => console.error('Privacy email failed:', err));
-  }
+  },
+  isProtectedAccount: u => isLockedDemoAccount(u)
 });
 
 /** Third parties that receive personal data under the current configuration. */
@@ -4486,6 +4535,9 @@ app.post('/api/admin/users/:id/update', requireAuth, (req, res) => {
   if (!canManageUser(currentUser, targetUser)) {
     return res.status(403).json({ error: 'Farm managers can only edit investor accounts.' });
   }
+  if (isLockedDemoAccount(targetUser)) {
+    return res.status(403).json({ error: `${DEMO_LOCKED} Try editing one of the other investors.` });
+  }
 
   const { name, email, phone, username, role, isActive, password } = req.body;
 
@@ -4554,6 +4606,7 @@ app.post('/api/admin/users/bulk-action', requireAuth, async (req, res) => {
     for (const id of userIds) {
       const target = db.users.find(u => u.id === id);
       if (!target || target.id === currentUser.id || target.isActive === false || target.privacy?.anonymisedAt) continue;
+      if (isLockedDemoAccount(target)) continue;
       jobs.push(async () => {
         // Keep the old password until the new one has actually been emailed
         const previous = { password: target.password, mustChangePassword: target.mustChangePassword, tokenVersion: target.tokenVersion };
@@ -4584,7 +4637,7 @@ app.post('/api/admin/users/bulk-action', requireAuth, async (req, res) => {
 
   userIds.forEach(id => {
     const targetUser = db.users.find(u => u.id === id);
-    if (targetUser && canManageUser(currentUser, targetUser)) {
+    if (targetUser && canManageUser(currentUser, targetUser) && !isLockedDemoAccount(targetUser)) {
       // Record original state in case we want to undo
       const originalState = {
         id: targetUser.id,
@@ -4647,7 +4700,7 @@ app.post('/api/admin/users/bulk-undo', requireAuth, (req, res) => {
   let undoneCount = 0;
   previousStates.forEach(state => {
     const targetUser = db.users.find(u => u.id === state?.id);
-    if (!targetUser || !canManageUser(currentUser, targetUser)) return;
+    if (!targetUser || !canManageUser(currentUser, targetUser) || isLockedDemoAccount(targetUser)) return;
     if (!Object.values(UserRole).includes(state.role)) return;
     if (currentUser.role !== UserRole.ADMIN && state.role !== UserRole.INVESTOR) return;
     if (targetUser.id === currentUser.id && (state.role !== currentUser.role || state.isActive === false)) return;
@@ -4898,6 +4951,9 @@ app.delete('/api/admin/users/:id', requireAuth, (req, res) => {
   const userIndex = db.users.findIndex(u => u.id === targetUserId);
   if (userIndex === -1) {
     return res.status(404).json({ error: 'User not found' });
+  }
+  if (isLockedDemoAccount(db.users[userIndex])) {
+    return res.status(403).json({ error: `${DEMO_LOCKED} Try one of the other investors.` });
   }
 
   const deletedUser = db.users[userIndex];
@@ -5910,6 +5966,12 @@ app.get('/brand/icon-512.png', serveBrandIcon(512));
 app.get(['/icon-192.png', '/apple-touch-icon.png'], serveBrandIcon(192));
 app.get('/icon-512.png', serveBrandIcon(512));
 
+/** The demo's sign-in accounts, for its login page. Only answers in demo mode. */
+app.get('/api/demo', (_req, res) => {
+  if (!DEMO_MODE) return res.status(404).json({ error: 'Not found' });
+  res.json({ accounts: DEMO_ACCOUNTS.map(a => ({ role: a.role, label: a.label, description: a.description, username: a.username, demoKey: a.password })) });
+});
+
 app.get('/manifest.json', (_req, res) => {
   res.setHeader('Content-Type', 'application/manifest+json');
   res.setHeader('Cache-Control', 'no-cache');
@@ -6040,8 +6102,18 @@ app.post('/api/setup/complete', (req, res) => {
 // INTEGRATE VITE NODE DEV SERVER MIDDLEWARE
 async function startServer() {
   initAuthSecret(DATA_DIR);
-  await initFirestore();
-  await initPostgres();
+  if (DEMO_MODE) {
+    // The demo replaces all data every night, so it must never run on a real database.
+    if (firestoreDb || isPostgresConfigured()) {
+      console.error('❌ DEMO_MODE is on, but a real database (DATABASE_URL or Firebase) is configured. The demo would erase it, so the server will not start. Run the demo as its own service with no database settings.');
+      process.exit(1);
+    }
+    loadDemoData();
+    scheduleDemoReset();
+  } else {
+    await initFirestore();
+    await initPostgres();
+  }
 
   // Automatically clear out any pre-seeded demo data on startup to enforce clean state
   console.log('🧹 Checking and removing any pre-seeded demo data on startup...');
