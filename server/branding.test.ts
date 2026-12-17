@@ -10,6 +10,7 @@ import {
   DEFAULT_BRAND_COLOR,
   brandName,
   buildManifest,
+  iconMimeType,
   fileSlug,
   migrateBranding,
   normaliseHex,
@@ -130,4 +131,15 @@ test('brandIndexHtml writes the company name, icon and colour into the page', ()
   assert.match(out, /<title>Kola &lt;Ridge&gt; portal<\/title>/);
   assert.match(out, /content="#6c3205"/);
   assert.equal((out.match(/href="\/brand\/icon-192\.png\?v=/g) || []).length, 2);
+});
+
+test('icons are declared with the image type they are stored as', () => {
+  const jpeg = 'data:image/jpeg;base64,AA==';
+  const png = 'data:image/png;base64,AA==';
+  assert.equal(iconMimeType(jpeg), 'image/jpeg');
+  assert.equal(iconMimeType(undefined), 'image/png', 'the default icons are PNG');
+  const m = buildManifest(settings({ brandIcon512: jpeg, brandIcon192: png }));
+  assert.deepEqual(m.icons.map(i => i.type), ['image/jpeg', 'image/png']);
+  const html = '<link rel="icon" type="image/png" href="/x.png" /><link rel="apple-touch-icon" href="/x.png" />';
+  assert.match(brandIndexHtml(html, { brandIcon192: jpeg, setupCompleted: true } as SystemSettings), /rel="icon" type="image\/jpeg"/);
 });

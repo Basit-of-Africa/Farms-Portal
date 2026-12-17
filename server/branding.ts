@@ -238,6 +238,12 @@ export function validateBranding(input: BrandingInput): { changes: Partial<Syste
  * The web app manifest for installing the portal as an app, built from the
  * branding so each company's app has its own name and icon.
  */
+/** The image type of a stored icon, read from its data URL; the default icons are PNG. */
+export function iconMimeType(dataUrl: string | undefined): string {
+  const m = /^data:(image\/(?:png|jpeg|webp));base64,/i.exec(dataUrl || '');
+  return m ? m[1].toLowerCase() : 'image/png';
+}
+
 export function buildManifest(settings: Partial<SystemSettings> | undefined) {
   const v = brandVersion(settings);
   const name = portalName(settings);
@@ -255,8 +261,8 @@ export function buildManifest(settings: Partial<SystemSettings> | undefined) {
     background_color: settings?.brandLogo ? '#ffffff' : themeColor(settings),
     theme_color: themeColor(settings),
     icons: [
-      { src: `/brand/icon-512.png?v=${v}`, sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: `/brand/icon-192.png?v=${v}`, sizes: '192x192', type: 'image/png', purpose: 'any' }
+      { src: `/brand/icon-512.png?v=${v}`, sizes: '512x512', type: iconMimeType(settings?.brandIcon512), purpose: 'any' },
+      { src: `/brand/icon-192.png?v=${v}`, sizes: '192x192', type: iconMimeType(settings?.brandIcon192), purpose: 'any' }
     ]
   };
 }
@@ -274,5 +280,6 @@ export function brandIndexHtml(html: string, settings: SystemSettings): string {
   return html
     .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
     .replace(/(<meta name="theme-color" content=")[^"]*(")/, `$1${escapeHtml(b.themeColor)}$2`)
+    .replace(/(<link rel="icon" type=")[^"]*(")/, `$1${iconMimeType(settings.brandIcon192)}$2`)
     .replace(/(<link rel="(?:icon|apple-touch-icon)"[^>]*href=")[^"]*(")/g, `$1${icon}$2`);
 }
