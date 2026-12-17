@@ -95,6 +95,8 @@ export interface PrivacyContext {
   /** Third parties that currently receive personal data, based on configuration */
   describeProcessors(): Processor[];
   sendEmail(to: string, subject: string, text: string, html: string, category: string, extra?: { recipientId?: string; senderId?: string }): void;
+  /** Accounts that must not be erased, such as the demo portal's sign-in accounts */
+  isProtectedAccount?(u: User): boolean;
 }
 
 const newId = (prefix: string) => `${prefix}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
@@ -457,6 +459,7 @@ export function registerPrivacyRoutes(app: express.Express, ctx: PrivacyContext)
       return res.status(400).json({ error: 'Cannot erase the last active administrator.' });
     }
     if (target.privacy?.anonymisedAt) return res.status(400).json({ error: 'This account has already been erased.' });
+    if (ctx.isProtectedAccount?.(target)) return res.status(403).json({ error: 'This account is part of the demo and cannot be erased. Try one of the other investors.' });
     const confirmation = str(req.body?.confirm, 200);
     if (confirmation !== target.username) return res.status(400).json({ error: 'Type the username to confirm erasure.' });
 

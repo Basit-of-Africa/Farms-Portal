@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, Eye, EyeOff, ArrowLeft, Sprout } from 'lucide-react';
+import { Loader2, Eye, EyeOff, ArrowLeft, Sprout, ChevronRight } from 'lucide-react';
 import { useBranding, displayName } from '../lib/branding';
 import { loginSchema, LoginInput, passwordSchema } from '../lib/schemas';
 
@@ -35,6 +35,70 @@ async function postJson(url: string, body: unknown) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
   return data;
+}
+
+interface DemoAccount { role: string; label: string; description: string; username: string; demoKey: string }
+
+/** On the demo portal only: one tap signs in as an admin, an investor or a farm manager. */
+function DemoSignIn({ onLoginSuccess }: { onLoginSuccess: LoginProps['onLoginSuccess'] }) {
+  const [accounts, setAccounts] = useState<DemoAccount[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    fetch('/api/demo')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (live && Array.isArray(d?.accounts)) setAccounts(d.accounts); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  if (!accounts.length) return null;
+
+  const signIn = async (a: DemoAccount) => {
+    setBusy(a.username);
+    setError(null);
+    try {
+      const data = await postJson('/api/auth/login', { username: a.username, password: a.demoKey });
+      onLoginSuccess(data.token, data.user);
+    } catch (err: any) {
+      setError(err.message);
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div id="demo-sign-in" className="mt-6 flex flex-col gap-3">
+      <div className="rounded-lg bg-brand-primary px-3.5 py-3 text-sm text-brand-secondary ring-1 ring-brand ring-inset">
+        This is a demo with a made-up company. Choose a view to explore. Changes are cleared every night.
+      </div>
+      <ErrorBox message={error} />
+      {accounts.map(a => (
+        <button
+          key={a.username}
+          id={`demo-${a.role}`}
+          type="button"
+          disabled={!!busy}
+          onClick={() => signIn(a)}
+          className="flex w-full cursor-pointer items-center gap-3 rounded-lg bg-primary px-4 py-3 text-left shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover disabled:cursor-not-allowed disabled:opacity-70"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-md font-semibold text-primary">Continue as {a.label.toLowerCase()}</span>
+            <span className="block text-sm text-tertiary">{a.description}</span>
+          </span>
+          {busy === a.username
+            ? <Loader2 className="size-5 shrink-0 animate-spin text-fg-quaternary" aria-hidden="true" />
+            : <ChevronRight className="size-5 shrink-0 text-fg-quaternary" aria-hidden="true" />}
+        </button>
+      ))}
+      <div className="mt-2 flex items-center gap-3 text-sm text-tertiary">
+        <span className="h-px flex-1 bg-border-secondary" aria-hidden="true" />
+        or sign in with a username
+        <span className="h-px flex-1 bg-border-secondary" aria-hidden="true" />
+      </div>
+    </div>
+  );
 }
 
 /** "Forgot password?": asks for the username or email and sends the reset link. */
@@ -259,6 +323,8 @@ export default function Login({ onLoginSuccess }: LoginProps) {
             {mode === 'signin' && <>
             <h1 className="text-center text-display-xs font-semibold text-primary">Welcome back</h1>
             <p className="mt-2 text-center text-md text-tertiary">Sign in to your {branding.companyName ? `${branding.companyName} ` : ''}investor portal.</p>
+
+            <DemoSignIn onLoginSuccess={onLoginSuccess} />
 
             <form onSubmit={handleSubmit(onSubmit)} className="mt-8 flex flex-col gap-5" noValidate>
               <ErrorBox message={serverError} />
