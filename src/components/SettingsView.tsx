@@ -41,6 +41,7 @@ import { User, UserRole, SystemSettings } from '../types';
 import { useConfirm } from './ui/confirm';
 import DangerZone from './DangerZone';
 import DataHealthCard from './DataHealthCard';
+import SpareAccountsCard from './SpareAccountsCard';
 
 interface SettingsViewProps {
   user: User;
@@ -2269,6 +2270,9 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
 
       {/* Read-only integrity report */}
       <DataHealthCard token={token} />
+
+      {/* Remove extra accounts for the same person */}
+      <SpareAccountsCard token={token} />
 
       {/* Irreversible actions live here, not on the dashboard */}
       <DangerZone token={token} onDone={triggerRefreshSignal} />
