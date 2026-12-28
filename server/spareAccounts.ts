@@ -108,6 +108,7 @@ export function removeSpareAccounts(db: any, ids: string[], actingUserId?: strin
   (db.documents || []).forEach((d: any) => { if (d.targetInvestorIds) d.targetInvestorIds = swapList(d.targetInvestorIds); });
   (db.simulatedEmails || []).forEach((e: any) => { if (gone.has(e.recipientId)) e.recipientId = move(e.recipientId); });
   (db.dataRequests || []).forEach((r: any) => { if (gone.has(r.userId)) r.userId = move(r.userId); });
+  (db.inboundMessages || []).forEach((m: any) => { if (gone.has(m.userId)) m.userId = move(m.userId); });
   // Belt and braces: nothing removable owns farms, but never orphan a holding
   (db.investorPlots || []).forEach((h: any) => { if (gone.has(h.investorId)) h.investorId = move(h.investorId); });
 

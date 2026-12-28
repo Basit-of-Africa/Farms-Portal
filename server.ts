@@ -42,6 +42,7 @@ import { normalizeImportRows, farmKeyOf, NormalizedImportRow } from './server/im
 import { buildHealthReport, buildOwnershipOverview, landText } from './server/dataHealth';
 import { registerHoldingRoutes, registerEstateMergeRoute } from './server/holdings';
 import { registerSpareAccountRoutes } from './server/spareAccounts';
+import { registerReplyRoutes, startReplyPolling, portalMessageId, replySettings } from './server/replies';
 import {
   User,
   UserRole,
@@ -62,7 +63,8 @@ import {
   SystemSettings,
   AuditLogEntry,
   DataSubjectRequest,
-  BreachIncident
+  BreachIncident,
+  InboundMessage
 } from './src/types';
 
 // Establish folders
@@ -192,7 +194,10 @@ async function sendSmtpEmail({
   subject,
   text,
   html,
-  attachments
+  attachments,
+  messageId,
+  replyTo,
+  inReplyTo
 }: {
   host: string;
   port: number;
@@ -205,6 +210,9 @@ async function sendSmtpEmail({
   text: string;
   html: string;
   attachments?: any[];
+  messageId?: string;
+  replyTo?: string;
+  inReplyTo?: string;
 }) {
   const transporter = nodemailer.createTransport({
     host,
@@ -219,14 +227,19 @@ async function sendSmtpEmail({
     socketTimeout: 12000      // Fail-fast socket inactivity timeout
   });
 
-  await transporter.sendMail({
+  const info = await transporter.sendMail({
     from: from || 'Adubiaro Farms <noreply@adubiaro.com>',
     to,
     subject,
     text,
     html,
-    attachments
+    attachments,
+    messageId,
+    replyTo: replyTo || undefined,
+    inReplyTo: inReplyTo || undefined,
+    references: inReplyTo || undefined
   });
+  return info.messageId as string | undefined;
 }
 
 async function sendBrevoEmail({
@@ -236,7 +249,9 @@ async function sendBrevoEmail({
   to,
   subject,
   text,
-  html
+  html,
+  replyTo,
+  inReplyTo
 }: {
   apiKey: string;
   senderName: string;
@@ -245,6 +260,8 @@ async function sendBrevoEmail({
   subject: string;
   text: string;
   html: string;
+  replyTo?: string;
+  inReplyTo?: string;
 }) {
   const url = 'https://api.brevo.com/v3/smtp/email';
   const response = await fetch(url, {
@@ -262,7 +279,9 @@ async function sendBrevoEmail({
       to: [{ email: to }],
       subject: subject,
       htmlContent: html,
-      textContent: text
+      textContent: text,
+      ...(replyTo ? { replyTo: { email: replyTo } } : {}),
+      ...(inReplyTo ? { headers: { 'In-Reply-To': inReplyTo, References: inReplyTo } } : {})
     })
   });
 
@@ -270,6 +289,9 @@ async function sendBrevoEmail({
     const errText = await response.text();
     throw new Error(`Brevo API Error (${response.status}): ${errText}`);
   }
+  // Brevo returns the Message-ID it gave the email; replies refer to it
+  const data: any = await response.json().catch(() => ({}));
+  return (data && data.messageId) as string | undefined;
 }
 
 // Database Scheme
@@ -289,6 +311,8 @@ interface DatabaseSchema {
   auditLogs?: AuditLogEntry[];
   dataRequests?: DataSubjectRequest[];
   breachIncidents?: BreachIncident[];
+  /** Farm owners' replies brought in from the replies mailbox */
+  inboundMessages?: InboundMessage[];
 }
 
 // Seed helper
@@ -557,7 +581,8 @@ async function loadDbFromFirestore() {
       { name: 'mapNotes', key: 'mapNotes' },
       { name: 'auditLogs', key: 'auditLogs' },
       { name: 'dataRequests', key: 'dataRequests' },
-      { name: 'breachIncidents', key: 'breachIncidents' }
+      { name: 'breachIncidents', key: 'breachIncidents' },
+      { name: 'inboundMessages', key: 'inboundMessages' }
     ];
 
     let loadedSomething = false;
@@ -620,7 +645,8 @@ async function saveDbToFirestore() {
     { name: 'mapNotes', list: db.mapNotes || [] },
     { name: 'auditLogs', list: db.auditLogs || [] },
     { name: 'dataRequests', list: db.dataRequests || [] },
-    { name: 'breachIncidents', list: db.breachIncidents || [] }
+    { name: 'breachIncidents', list: db.breachIncidents || [] },
+    { name: 'inboundMessages', list: db.inboundMessages || [] }
   ];
 
   type Op = { key: string; serialized: string | null; ref: any; data?: any };
@@ -1252,6 +1278,7 @@ async function saveDbToPostgres() {
       { collection: 'auditLogs', items: db.auditLogs || [] },
       { collection: 'dataRequests', items: db.dataRequests || [] },
       { collection: 'breachIncidents', items: db.breachIncidents || [] },
+      { collection: 'inboundMessages', items: db.inboundMessages || [] },
       { collection: 'settings', items: db.settings ? [{ id: 'standalone', ...db.settings }] : [] }
     ];
     for (const rec of records) {
@@ -1607,6 +1634,7 @@ async function initPostgres() {
       auditLogs: recordsOf('auditLogs').sort(byNewest('at')),
       dataRequests: recordsOf('dataRequests').sort(byNewest('createdAt')),
       breachIncidents: recordsOf('breachIncidents').sort(byNewest('detectedAt')),
+      inboundMessages: recordsOf('inboundMessages').sort(byNewest('receivedAt')),
       // Settings were previously not stored in PostgreSQL; keep the loaded ones
       settings: storedSettings || db.settings
     };
@@ -1674,9 +1702,14 @@ async function dispatchEmail(
     attachmentType?: string;
     /** The message contains a credential (e.g. temporary password) */
     containsCredentials?: boolean;
+    /** Answering a farm owner's reply (InboundMessage id) */
+    replyToInboundId?: string;
+    /** Message-ID of the email being answered, to keep the thread */
+    inReplyTo?: string;
   }
-) {
+): Promise<SimulatedEmail> {
   const settings = getSettings();
+  const { inReplyTo, ...storedExtra } = extra || {};
   // When the email is really delivered, the stored copy never keeps credentials
   const redactStoredCopy = !!extra?.containsCredentials && (settings.emailServiceType || 'simulation') !== 'simulation';
 
@@ -1691,9 +1724,14 @@ async function dispatchEmail(
     category,
     deliveryStatus: 'simulated',
     isRead: false,
-    ...extra
+    ...storedExtra
   };
   db.simulatedEmails.unshift(newEmail);
+  // Message-ID and Reply-To let farm owners' email replies come back to the portal
+  const fromAddress = (settings.emailServiceType === 'brevo' ? settings.brevoSenderEmail : settings.smtpFrom) || 'noreply@adubiaro.com';
+  const ourMessageId = portalMessageId(newEmail.id, fromAddress);
+  const replyCfg = replySettings(settings);
+  const replyTo = replyCfg.enabled ? replyCfg.replyTo || undefined : undefined;
 
   // 2. Real dispatch based on configuration
   const svc = settings.emailServiceType || 'simulation';
@@ -1710,7 +1748,7 @@ async function dispatchEmail(
           }
         ] : undefined;
 
-        await sendSmtpEmail({
+        newEmail.providerMessageId = (await sendSmtpEmail({
           host: settings.smtpHost,
           port: settings.smtpPort || 587,
           secure: settings.smtpSecure !== false,
@@ -1721,8 +1759,11 @@ async function dispatchEmail(
           subject,
           text: textBody,
           html: htmlBody,
-          attachments
-        });
+          attachments,
+          messageId: ourMessageId,
+          replyTo,
+          inReplyTo
+        })) || ourMessageId;
         newEmail.deliveryStatus = 'delivered';
         console.log(`📧 Fully routed REAL SMTP Email to ${to}: ${subject}`);
       } catch (e: any) {
@@ -1738,15 +1779,17 @@ async function dispatchEmail(
   } else if (svc === 'brevo') {
     if (settings.brevoApiKey) {
       try {
-        await sendBrevoEmail({
+        newEmail.providerMessageId = (await sendBrevoEmail({
           apiKey: settings.brevoApiKey,
           senderName: settings.brevoSenderName || 'Adubiaro Farms',
           senderEmail: settings.brevoSenderEmail || 'noreply@adubiaro.com',
           to,
           subject,
           text: textBody,
-          html: htmlBody
-        });
+          html: htmlBody,
+          replyTo,
+          inReplyTo
+        })) || undefined;
         newEmail.deliveryStatus = 'delivered';
         console.log(`📧 Fully routed REAL Brevo API Email to ${to}: ${subject}`);
       } catch (e: any) {
@@ -1766,6 +1809,7 @@ async function dispatchEmail(
 
   // Persist the state after the dispatch is complete
   saveDb();
+  return newEmail;
 }
 
 // AUTHENTICATION MIDDLEWARE
@@ -4422,6 +4466,27 @@ app.post('/api/admin/users/:id/message', requireAuth, upload.single('attachment'
 });
 
 // Admin Route to broadcast message/attachment to multiple investors in one action
+// Estates with the farm owners in each, for "message everyone in an estate"
+app.get('/api/messages/estate-recipients', requireAuth, (req, res) => {
+  const currentUser = (req as any).user as User;
+  if (currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.FARM_MANAGER) {
+    return res.status(403).json({ error: 'Admin or Manager access required' });
+  }
+  const managed = currentUser.role === UserRole.FARM_MANAGER
+    ? new Set(db.assignments.filter(a => a.managerId === currentUser.id && a.isActive !== false).map(a => a.farmId))
+    : null;
+  const live = new Set(db.users.filter(u => u.role === UserRole.INVESTOR && !u.privacy?.anonymisedAt && u.isActive !== false).map(u => u.id));
+  const estates = db.farms
+    .filter(f => !managed || managed.has(f.id))
+    .map(f => {
+      const plotIds = new Set(db.plots.filter(p => p.farmId === f.id).map(p => p.id));
+      const investorIds = [...new Set(db.investorPlots.filter(ip => ip.isActive !== false && plotIds.has(ip.plotId) && live.has(ip.investorId)).map(ip => ip.investorId))];
+      return { id: f.id, name: f.name, location: [f.location, f.state].filter(Boolean).join(', '), investorIds };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  res.json(estates);
+});
+
 app.post('/api/admin/broadcast', requireAuth, upload.single('attachment'), async (req, res) => {
   const currentUser = (req as any).user as User;
   if (currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.FARM_MANAGER) {
@@ -5492,6 +5557,17 @@ app.get('/api/admin/ownership-overview', requireAuth, (req, res) => {
 registerHoldingRoutes(app, { getDb: () => db, saveDb, getSettings, requireAuth });
 registerEstateMergeRoute(app, { getDb: () => db, saveDb, getSettings, requireAuth });
 registerSpareAccountRoutes(app, { getDb: () => db, saveDb, requireAuth });
+const repliesCtx = {
+  getDb: () => db,
+  saveDb,
+  getSettings,
+  requireAuth,
+  investorIdsForManager,
+  sendEmail: (to: string, subject: string, text: string, html: string, extra: Record<string, any>) =>
+    dispatchEmail(to, subject, text, html, 'Reply', extra)
+};
+registerReplyRoutes(app, repliesCtx);
+startReplyPolling(repliesCtx);
 
 // Admin: read-only integrity report (broken links, duplicates, hidden records)
 app.get('/api/admin/data-health', requireAuth, (req, res) => {

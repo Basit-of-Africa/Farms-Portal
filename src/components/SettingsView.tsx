@@ -42,6 +42,7 @@ import { useConfirm } from './ui/confirm';
 import DangerZone from './DangerZone';
 import DataHealthCard from './DataHealthCard';
 import SpareAccountsCard from './SpareAccountsCard';
+import RepliesSettingsCard from './RepliesSettingsCard';
 
 interface SettingsViewProps {
   user: User;
@@ -2267,6 +2268,9 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
         )}
 
       </div>
+
+      {/* Farm owners' email replies, read from a mailbox */}
+      <RepliesSettingsCard token={token} />
 
       {/* Read-only integrity report */}
       <DataHealthCard token={token} />

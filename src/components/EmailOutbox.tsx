@@ -27,19 +27,26 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { SimulatedEmail, User as UserType, UserRole } from '../types';
+import ReplyInbox from './ReplyInbox';
+
+interface EstateRecipients { id: string; name: string; location: string; investorIds: string[] }
 
 interface EmailOutboxProps {
   token: string;
   refreshSignal: number;
+  isAdmin?: boolean;
 }
 
-export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) {
+export default function EmailOutbox({ token, refreshSignal, isAdmin = false }: EmailOutboxProps) {
   const [emails, setEmails] = useState<SimulatedEmail[]>([]);
   const [selectedEmail, setSelectedEmail] = useState<SimulatedEmail | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Broadcast related state variables
-  const [activeTab, setActiveTab] = useState<'logs' | 'broadcast'>('logs');
+  const [activeTab, setActiveTab] = useState<'logs' | 'broadcast' | 'replies'>('logs');
+  const [unreadReplies, setUnreadReplies] = useState(0);
+  const [estates, setEstates] = useState<EstateRecipients[]>([]);
+  const [estateFilter, setEstateFilter] = useState<string>('');
   const [investors, setInvestors] = useState<UserType[]>([]);
   const [selectedInvestorIds, setSelectedInvestorIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,16 +101,47 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
     }
   };
 
+  // Estates and the farm owners in each, for "everyone in an estate"
+  const fetchEstates = async () => {
+    try {
+      const res = await fetch('/api/messages/estate-recipients', { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setEstates(await res.json());
+    } catch (err) {
+      console.error('Failed to fetch estates:', err);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === 'broadcast') {
       fetchInvestors();
+      fetchEstates();
     }
   }, [activeTab, token]);
 
+  // Unread replies count for the tab badge
+  useEffect(() => {
+    fetch('/api/replies', { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => d && setUnreadReplies(d.unread || 0))
+      .catch(() => undefined);
+  }, [token, refreshSignal]);
+
+  const estatesOf = (investorId: string) => estates.filter(e => e.investorIds.includes(investorId)).map(e => e.name);
+  const chosenEstate = estates.find(e => e.id === estateFilter);
+
   const filteredInvestors = investors.filter(inv => {
     const q = searchQuery.toLowerCase();
+    if (chosenEstate && !chosenEstate.investorIds.includes(inv.id)) return false;
     return inv.name.toLowerCase().includes(q) || inv.email.toLowerCase().includes(q);
   });
+
+  const handleSelectEstate = (estate: EstateRecipients) => {
+    const ids = estate.investorIds.filter(id => investors.some(inv => inv.id === id));
+    setSelectedInvestorIds(Array.from(new Set([...selectedInvestorIds, ...ids])));
+  };
+  const handleClearEstate = (estate: EstateRecipients) => {
+    setSelectedInvestorIds(selectedInvestorIds.filter(id => !estate.investorIds.includes(id)));
+  };
 
   const handleToggleInvestor = (id: string) => {
     if (selectedInvestorIds.includes(id)) {
@@ -268,10 +306,28 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
             <Send className="h-3.5 w-3.5" />
             <span>Send a message</span>
           </button>
+          <button
+            onClick={() => setActiveTab('replies')}
+            className={`px-4 py-2 text-xs font-bold rounded-lg cursor-pointer transition duration-150 flex items-center gap-1.5 ${
+              activeTab === 'replies'
+                ? 'bg-card text-primary shadow-sm border border-gray-200/50'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Inbox className="h-3.5 w-3.5" />
+            <span>Replies</span>
+            {unreadReplies > 0 && (
+              <span className="ml-0.5 min-w-[1.25rem] rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none text-primary-foreground" aria-label={`${unreadReplies} unread`}>
+                {unreadReplies}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
-      {activeTab === 'broadcast' ? (
+      {activeTab === 'replies' ? (
+        <ReplyInbox token={token} isAdmin={isAdmin} onUnreadChange={setUnreadReplies} />
+      ) : activeTab === 'broadcast' ? (
         <div className="bg-card rounded-2xl border border-border shadow-sm p-6 space-y-6 animate-fade-in">
           <div className="border-b border-border pb-4">
             <h3 className="font-sans font-bold text-lg text-foreground tracking-tight flex items-center gap-2">
@@ -313,6 +369,50 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                   {selectedInvestorIds.length} Selected
                 </span>
               </div>
+
+              {/* Everyone in an estate */}
+              {estates.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-border p-3">
+                  <label htmlFor="estate-filter" className="block text-xs font-bold text-foreground">Farm owners in an estate</label>
+                  <select
+                    id="estate-filter"
+                    value={estateFilter}
+                    onChange={e => setEstateFilter(e.target.value)}
+                    className="w-full px-3 py-2 border border-border rounded-xl text-xs bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                  >
+                    <option value="">All estates</option>
+                    {estates.map(e => (
+                      <option key={e.id} value={e.id}>
+                        {e.name} ({e.investorIds.length} farm owner{e.investorIds.length === 1 ? '' : 's'})
+                      </option>
+                    ))}
+                  </select>
+                  {chosenEstate && (() => {
+                    const inEstate = chosenEstate.investorIds.filter(id => investors.some(inv => inv.id === id));
+                    const allIn = inEstate.length > 0 && inEstate.every(id => selectedInvestorIds.includes(id));
+                    return (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectEstate(chosenEstate)}
+                          disabled={inEstate.length === 0 || allIn}
+                          className="flex-1 py-1.5 px-3 bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 rounded-lg text-[11px] font-bold cursor-pointer"
+                        >
+                          {allIn ? `All ${inEstate.length} selected` : `Select all ${inEstate.length} in ${chosenEstate.name}`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleClearEstate(chosenEstate)}
+                          className="py-1.5 px-3 bg-muted/50 hover:bg-muted border border-border text-foreground/80 rounded-lg text-[11px] font-bold cursor-pointer"
+                        >
+                          Clear this estate
+                        </button>
+                      </div>
+                    );
+                  })()}
+                  <p className="text-[10px] text-muted-foreground">You can add several estates: choose another estate and select it too.</p>
+                </div>
+              )}
 
               {/* Search Bar */}
               <div className="relative">
@@ -373,6 +473,9 @@ export default function EmailOutbox({ token, refreshSignal }: EmailOutboxProps) 
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold text-foreground truncate">{investor.name}</p>
                             <p className="text-[10px] text-muted-foreground font-mono truncate">{investor.email}</p>
+                            {estatesOf(investor.id).length > 0 && (
+                              <p className="text-[10px] text-muted-foreground truncate">{estatesOf(investor.id).join(' · ')}</p>
+                            )}
                           </div>
                         </div>
                       );

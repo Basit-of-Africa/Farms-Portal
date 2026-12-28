@@ -552,9 +552,10 @@ export default function App() {
 
         {/* BACKGROUND TRIGGERS EMAIL OUTBOX TAB */}
         {activeTab === 'outbox' && (
-          <EmailOutbox 
-            token={authToken} 
-            refreshSignal={refreshSignal} 
+          <EmailOutbox
+            token={authToken}
+            refreshSignal={refreshSignal}
+            isAdmin={currentUser.role === UserRole.ADMIN}
           />
         )}
 

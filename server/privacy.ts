@@ -74,6 +74,7 @@ export interface PrivacyDb {
   financials: FinancialSummary[];
   simulatedEmails: SimulatedEmail[];
   mapNotes?: FarmMapNote[];
+  inboundMessages?: Array<{ id: string; userId: string | null; fromEmail: string; subject: string; text: string; receivedAt: string; deletedAt?: string }>;
   auditLogs?: AuditLogEntry[];
   dataRequests?: DataSubjectRequest[];
   breachIncidents?: BreachIncident[];
@@ -170,6 +171,9 @@ export function buildSubjectDataExport(db: PrivacyDb, user: User, ctx: PrivacyCo
     messagesSentToYou: db.simulatedEmails
       .filter(e => e.recipientId === user.id || (email && e.to?.toLowerCase() === email))
       .map(e => ({ subject: e.subject, sentAt: e.sentAt, category: e.category, body: redactCredentials(e.body) })),
+    repliesYouSent: (db.inboundMessages || [])
+      .filter(m => !m.deletedAt && (m.userId === user.id || (email && m.fromEmail === email)))
+      .map(m => ({ subject: m.subject, text: m.text, receivedAt: m.receivedAt })),
     yourDataRequests: (db.dataRequests || []).filter(r => r.userId === user.id),
     activityLog: (db.auditLogs || [])
       .filter(a => a.actorId === user.id || a.targetId === user.id)
@@ -207,6 +211,12 @@ export function anonymiseUser(db: PrivacyDb, user: User): void {
   db.simulatedEmails = db.simulatedEmails.filter(
     e => !(e.recipientId === user.id || (oldEmail && e.to?.toLowerCase() === oldEmail))
   );
+  // Their replies are deleted (keeping only the Message-ID so they are not imported again)
+  for (const m of db.inboundMessages || []) {
+    if (m.userId === user.id || (oldEmail && m.fromEmail === oldEmail)) {
+      Object.assign(m, { userId: null, fromEmail: '', fromName: '', subject: '', text: '', fullText: '', attachmentNames: [], deletedAt: new Date().toISOString() });
+    }
+  }
   // Content they authored stays (other people's threads), but is de-identified
   for (const u of db.updates) {
     if (u.postedBy === user.id) u.postedByName = label;
@@ -234,6 +244,12 @@ export function runRetention(db: PrivacyDb, settings: SystemSettings): { emailsR
     const before = db.simulatedEmails.length;
     db.simulatedEmails = db.simulatedEmails.filter(e => new Date(e.sentAt).getTime() >= cutoff);
     emailsRemoved = before - db.simulatedEmails.length;
+    // Replies follow the same retention as the message log
+    for (const m of db.inboundMessages || []) {
+      if (!m.deletedAt && new Date(m.receivedAt).getTime() < cutoff) {
+        Object.assign(m, { subject: '', text: '', fullText: '', fromName: '', attachmentNames: [], deletedAt: new Date().toISOString() });
+      }
+    }
   }
   if (p.retentionAuditLogDays > 0 && db.auditLogs) {
     const cutoff = now - p.retentionAuditLogDays * day;
