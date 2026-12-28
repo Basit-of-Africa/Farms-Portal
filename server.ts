@@ -6133,7 +6133,9 @@ app.get('/api/admin/data-health', requireAuth, (req, res) => {
 // Health check for uptime monitors / keep-alive pings. Public, tiny, and
 // deliberately touches no database so frequent pings cost nothing.
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok' });
+  // Which commit is running (Render sets RENDER_GIT_COMMIT), to confirm a deploy went out
+  const commit = (process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || '').slice(0, 7) || undefined;
+  res.json({ status: 'ok', commit });
 });
 
 app.get('/api/portal/settings', (req, res) => {
