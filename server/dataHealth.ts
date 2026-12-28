@@ -166,15 +166,16 @@ export function buildOwnershipOverview(db: any) {
   const userById = new Map(users.map(u => [u.id, u]));
   const farmById = new Map(farms.map(f => [f.id, f]));
   const plotById = new Map(plots.map(p => [p.id, p]));
+  // Returns already paid, per plot (pending payouts are not counted)
+  const paidByPlot = new Map<string, number>();
+  (db.financials || []).forEach((fin: any) => {
+    if (String(fin.status).toLowerCase() === 'paid') paidByPlot.set(fin.plotId, (paidByPlot.get(fin.plotId) || 0) + (Number(fin.payoutAmount) || 0));
+  });
 
   const keyCounts = new Map<string, number>();
   farms.forEach(f => keyCounts.set(farmKeyOf(f.name || ''), (keyCounts.get(farmKeyOf(f.name || '')) || 0) + 1));
 
-  // Paid returns per plot, and managers per estate, for the estate summaries
-  const paidByPlot = new Map<string, number>();
-  (db.financials || []).forEach((fin: any) => {
-    if (String(fin.status) === 'paid') paidByPlot.set(fin.plotId, (paidByPlot.get(fin.plotId) || 0) + (Number(fin.payoutAmount) || 0));
-  });
+  // Managers per estate, for the estate summaries
   const managersByFarm = new Map<string, string[]>();
   (db.assignments || []).forEach((a: any) => {
     if (a.isActive === false) return;
@@ -263,6 +264,7 @@ export function buildOwnershipOverview(db: any) {
       activeHoldings: holdings.length,
       investorsWithHoldings: new Set(holdings.map(h => h.investorId)).size,
       invested: holdings.reduce((s, h) => s + (Number(h.investmentAmount) || 0), 0),
+      returnsPaid: [...new Set(holdings.map(h => h.plotId))].reduce((s, pid) => s + (paidByPlot.get(pid) || 0), 0),
       holdingsWithAmount: holdings.filter(h => Number(h.investmentAmount) > 0).length,
       landText: landText(totalLand)
     }

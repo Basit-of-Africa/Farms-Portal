@@ -223,6 +223,56 @@ export interface SimulatedEmail {
   attachmentType?: string;
   /** Message contained a credential; real deliveries store a redacted copy */
   containsCredentials?: boolean;
+  /** Message-ID of the delivered email, used to match replies to it */
+  providerMessageId?: string;
+  /** Set when this email answers a reply that came in (InboundMessage id) */
+  replyToInboundId?: string;
+}
+
+/** A reply from a farm owner, read from the replies mailbox (or sent in the portal). */
+export interface InboundMessage {
+  id: string;
+  /** Portal account of the sender; null when only the original email matched */
+  userId: string | null;
+  fromEmail: string;
+  fromName: string;
+  subject: string;
+  /** The new text of the reply, without the quoted original */
+  text: string;
+  /** Full text as received, including quoted parts */
+  fullText: string;
+  receivedAt: string;
+  /** Message-ID header of the reply (used to skip duplicates and thread answers) */
+  messageId: string;
+  /** The portal email this answers (SimulatedEmail id), when known */
+  inReplyToEmailId?: string;
+  /** Conversation this belongs to: the first portal email, or the first message of a conversation the owner started */
+  threadId?: string;
+  /** How the reply was linked: email headers, sender + subject, or sender only */
+  matchedBy: 'thread' | 'subject' | 'sender';
+  /** Sent from an address other than the one on the account */
+  fromDifferentAddress?: boolean;
+  attachmentNames: string[];
+  source: 'email' | 'portal';
+  isRead: boolean;
+  readAt?: string;
+  answeredAt?: string;
+  /** Deleted by an admin: content removed, kept only so it is not imported again */
+  deletedAt?: string;
+}
+
+/** Mailbox the portal reads to bring farm owners' email replies in. */
+export interface ReplySettings {
+  enabled: boolean;
+  imapHost: string;
+  imapPort: number;
+  imapUser: string;
+  imapPass: string;
+  /** Address replies go to (Reply-To). Empty: the From address. */
+  replyTo: string;
+  lastCheckedAt?: string;
+  lastError?: string;
+  lastImported?: number;
 }
 
 export interface SystemSettings {
@@ -248,6 +298,7 @@ export interface SystemSettings {
   brevoSenderEmail?: string;
   brevoSenderName?: string;
   privacy?: PrivacySettings;
+  replies?: ReplySettings;
   // Branding (each company's own portal)
   /** The company's name, e.g. "Acme Farms" */
   companyName?: string;

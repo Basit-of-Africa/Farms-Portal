@@ -16,6 +16,8 @@ import { User, UserRole, SystemSettings } from '../types';
 import { useConfirm } from './ui/confirm';
 import DangerZone from './DangerZone';
 import DataHealthCard from './DataHealthCard';
+import SpareAccountsCard from './SpareAccountsCard';
+import RepliesSettingsCard from './RepliesSettingsCard';
 import BrandingSettingsCard from './BrandingSettingsCard';
 import { useBranding, fileSlug } from '../lib/branding';
 
@@ -929,6 +931,7 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
         {activeSubTab === 'backups' && (
           <>
             <DataHealthCard token={token} />
+            <SpareAccountsCard token={token} />
             <DangerZone token={token} onDone={triggerRefreshSignal} />
           </>
         )}
@@ -1264,6 +1267,7 @@ export default function SettingsView({ user, token, triggerRefreshSignal, refres
                   </div>
                 </Card>
               </div>
+              <RepliesSettingsCard token={token} />
             </>
           )
         )}

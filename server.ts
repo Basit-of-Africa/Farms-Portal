@@ -47,6 +47,8 @@ import {
 import { normalizeImportRows, farmKeyOf, NormalizedImportRow } from './server/importNormalize';
 import { buildHealthReport, buildOwnershipOverview, landText } from './server/dataHealth';
 import { registerHoldingRoutes, registerEstateMergeRoute } from './server/holdings';
+import { registerSpareAccountRoutes } from './server/spareAccounts';
+import { registerReplyRoutes, registerOwnerMessageRoutes, startReplyPolling, portalMessageId, replySettings } from './server/replies';
 import { adminAnalytics, investorAnalytics } from './server/dashboardAnalytics';
 import { planPayoutImport } from './server/payoutImport';
 import { DEMO_ACCOUNTS, DEMO_COMPANY, buildDemoParts, isDemoAccount } from './server/demoData';
@@ -71,7 +73,8 @@ import {
   SystemSettings,
   AuditLogEntry,
   DataSubjectRequest,
-  BreachIncident
+  BreachIncident,
+  InboundMessage
 } from './src/types';
 
 // Establish folders
@@ -215,7 +218,10 @@ async function sendSmtpEmail({
   subject,
   text,
   html,
-  attachments
+  attachments,
+  messageId,
+  replyTo,
+  inReplyTo
 }: {
   host: string;
   port: number;
@@ -228,6 +234,9 @@ async function sendSmtpEmail({
   text: string;
   html: string;
   attachments?: any[];
+  messageId?: string;
+  replyTo?: string;
+  inReplyTo?: string;
 }) {
   const transporter = nodemailer.createTransport({
     host,
@@ -242,14 +251,19 @@ async function sendSmtpEmail({
     socketTimeout: 12000      // Fail-fast socket inactivity timeout
   });
 
-  await transporter.sendMail({
+  const info = await transporter.sendMail({
     from,
     to,
     subject,
     text,
     html,
-    attachments
+    attachments,
+    messageId,
+    replyTo: replyTo || undefined,
+    inReplyTo: inReplyTo || undefined,
+    references: inReplyTo || undefined
   });
+  return info.messageId as string | undefined;
 }
 
 async function sendBrevoEmail({
@@ -259,7 +273,9 @@ async function sendBrevoEmail({
   to,
   subject,
   text,
-  html
+  html,
+  replyTo,
+  inReplyTo
 }: {
   apiKey: string;
   senderName: string;
@@ -268,6 +284,8 @@ async function sendBrevoEmail({
   subject: string;
   text: string;
   html: string;
+  replyTo?: string;
+  inReplyTo?: string;
 }) {
   const url = 'https://api.brevo.com/v3/smtp/email';
   const response = await fetch(url, {
@@ -287,7 +305,9 @@ async function sendBrevoEmail({
       to: [{ email: to }],
       subject: subject,
       htmlContent: html,
-      textContent: text
+      textContent: text,
+      ...(replyTo ? { replyTo: { email: replyTo } } : {}),
+      ...(inReplyTo ? { headers: { 'In-Reply-To': inReplyTo, References: inReplyTo } } : {})
     })
   });
 
@@ -295,6 +315,9 @@ async function sendBrevoEmail({
     const errText = await response.text();
     throw new Error(`Brevo API Error (${response.status}): ${errText}`);
   }
+  // Brevo returns the Message-ID it gave the email; replies refer to it
+  const data: any = await response.json().catch(() => ({}));
+  return (data && data.messageId) as string | undefined;
 }
 
 // Database Scheme
@@ -314,6 +337,8 @@ interface DatabaseSchema {
   auditLogs?: AuditLogEntry[];
   dataRequests?: DataSubjectRequest[];
   breachIncidents?: BreachIncident[];
+  /** Farm owners' replies brought in from the replies mailbox */
+  inboundMessages?: InboundMessage[];
 }
 
 // Seed helper
@@ -598,7 +623,8 @@ async function loadDbFromFirestore() {
       { name: 'mapNotes', key: 'mapNotes' },
       { name: 'auditLogs', key: 'auditLogs' },
       { name: 'dataRequests', key: 'dataRequests' },
-      { name: 'breachIncidents', key: 'breachIncidents' }
+      { name: 'breachIncidents', key: 'breachIncidents' },
+      { name: 'inboundMessages', key: 'inboundMessages' }
     ];
 
     let loadedSomething = false;
@@ -642,61 +668,110 @@ async function loadDbFromFirestore() {
 // Used to skip unchanged documents and to delete documents removed in memory.
 const firestoreLastSaved = new Map<string, string>();
 
-// Helper to fully synchronize memory DB state to corresponding Firestore paths
+// Synchronise the in-memory DB to Firestore. Changed documents are written in
+// batches (up to 400 operations per commit) so a full save takes seconds, not
+// minutes: one-at-a-time writes could be cut off by a restart, leaving plots
+// saved but the holdings that link them to investors missing.
 async function saveDbToFirestore() {
   if (!firestoreDb) return;
+  const collectionsToSave = [
+    { name: 'users', list: db.users },
+    { name: 'farms', list: db.farms },
+    { name: 'plots', list: db.plots },
+    { name: 'investorPlots', list: db.investorPlots },
+    { name: 'assignments', list: db.assignments },
+    { name: 'updates', list: db.updates },
+    { name: 'documents', list: db.documents },
+    { name: 'financials', list: db.financials },
+    { name: 'simulatedEmails', list: db.simulatedEmails },
+    { name: 'mapNotes', list: db.mapNotes || [] },
+    { name: 'auditLogs', list: db.auditLogs || [] },
+    { name: 'dataRequests', list: db.dataRequests || [] },
+    { name: 'breachIncidents', list: db.breachIncidents || [] },
+    { name: 'inboundMessages', list: db.inboundMessages || [] }
+  ];
+
+  type Op = { key: string; serialized: string | null; ref: any; data?: any };
+  const ops: Op[] = [];
+  for (const col of collectionsToSave) {
+    const currentKeys = new Set<string>();
+    for (const item of col.list as any[]) {
+      if (!item || !item.id) continue;
+      const { id, ...data } = item;
+      const key = `${col.name}/${id}`;
+      currentKeys.add(key);
+      const serialized = JSON.stringify(data);
+      if (firestoreLastSaved.get(key) === serialized) continue; // unchanged
+      ops.push({ key, serialized, ref: firestoreDb.collection(col.name).doc(id), data: JSON.parse(serialized) });
+    }
+    // Propagate deletions (erasure, retention purges, merged or removed records)
+    for (const key of Array.from(firestoreLastSaved.keys())) {
+      if (key.startsWith(`${col.name}/`) && !currentKeys.has(key)) {
+        ops.push({ key, serialized: null, ref: firestoreDb.collection(col.name).doc(key.slice(col.name.length + 1)) });
+      }
+    }
+  }
+  ops.push({ key: '__settings', serialized: null, ref: firestoreDb.collection('settings').doc('standalone'), data: JSON.parse(JSON.stringify(db.settings || {})) });
+
   try {
-    const collectionsToSave = [
-      { name: 'users', list: db.users },
-      { name: 'farms', list: db.farms },
-      { name: 'plots', list: db.plots },
-      { name: 'investorPlots', list: db.investorPlots },
-      { name: 'assignments', list: db.assignments },
-      { name: 'updates', list: db.updates },
-      { name: 'documents', list: db.documents },
-      { name: 'financials', list: db.financials },
-      { name: 'simulatedEmails', list: db.simulatedEmails },
-      { name: 'mapNotes', list: db.mapNotes || [] },
-      { name: 'auditLogs', list: db.auditLogs || [] },
-      { name: 'dataRequests', list: db.dataRequests || [] },
-      { name: 'breachIncidents', list: db.breachIncidents || [] }
-    ];
-
-    for (const col of collectionsToSave) {
-      const currentKeys = new Set<string>();
-      for (const item of col.list as any[]) {
-        if (item && item.id) {
-          const { id, ...data } = item;
-          const key = `${col.name}/${item.id}`;
-          currentKeys.add(key);
-          const serialized = JSON.stringify(data);
-          // Only write documents that changed since the last sync
-          if (firestoreLastSaved.get(key) === serialized) continue;
-          // Prevent setting undefined values in Firestore
-          const cleanData = JSON.parse(serialized);
-          await retryWithBackoff(() => firestoreDb.collection(col.name).doc(item.id).set(cleanData), 3, 1000);
-          firestoreLastSaved.set(key, serialized);
-        }
-      }
-      // Propagate deletions (erasure, retention purges, removed records)
-      for (const key of Array.from(firestoreLastSaved.keys())) {
-        if (key.startsWith(`${col.name}/`) && !currentKeys.has(key)) {
-          const docId = key.slice(col.name.length + 1);
-          await retryWithBackoff(() => firestoreDb.collection(col.name).doc(docId).delete(), 3, 1000);
-          firestoreLastSaved.delete(key);
-        }
-      }
+    for (let i = 0; i < ops.length; i += 400) {
+      const chunk = ops.slice(i, i + 400);
+      await retryWithBackoff(() => {
+        const batch = firestoreDb.batch();
+        chunk.forEach(op => (op.data !== undefined ? batch.set(op.ref, op.data) : batch.delete(op.ref)));
+        return batch.commit();
+      }, 3, 1000);
+      chunk.forEach(op => {
+        if (op.key === '__settings') return;
+        if (op.data !== undefined) firestoreLastSaved.set(op.key, op.serialized as string);
+        else firestoreLastSaved.delete(op.key);
+      });
     }
-
-    if (db.settings) {
-      const cleanSettings = JSON.parse(JSON.stringify(db.settings));
-      await retryWithBackoff(() => firestoreDb.collection('settings').doc('standalone').set(cleanSettings), 3, 1000);
-    }
-    console.log('✅ Synchronized memory DB state to Firestore successfully.');
+    if (ops.length > 1) console.log(`✅ Saved ${ops.length - 1} change(s) to Firestore.`);
   } catch (err) {
     console.error('❌ Error synchronizing memory DB to Firestore:', err);
     throw err;
   }
+}
+
+// Only one Firestore save runs at a time; calls made meanwhile are folded into
+// one follow-up save, so nothing is skipped and writes never overlap.
+let firestoreSaving: Promise<void> | null = null;
+let firestoreSaveAgain = false;
+function queueFirestoreSave(): Promise<void> {
+  if (firestoreSaving) {
+    firestoreSaveAgain = true;
+    return firestoreSaving;
+  }
+  firestoreSaving = (async () => {
+    do {
+      firestoreSaveAgain = false;
+      try {
+        await saveDbToFirestore();
+      } catch {
+        // logged inside; unsaved changes are retried on the next save
+      }
+    } while (firestoreSaveAgain);
+  })().finally(() => {
+    firestoreSaving = null;
+  });
+  return firestoreSaving;
+}
+
+// Render (and most hosts) send SIGTERM before stopping the server on a deploy
+// or restart: finish any pending save first so recent changes are not lost.
+let shuttingDown = false;
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`${sig} received: finishing pending saves before exit…`);
+    const timeout = new Promise(r => setTimeout(r, 25000));
+    const pending: Promise<any>[] = [];
+    if (firestoreSaving || firestoreDb) pending.push(queueFirestoreSave());
+    await Promise.race([Promise.all(pending), timeout]);
+    process.exit(0);
+  });
 }
 
 async function initFirestore() {
@@ -1245,6 +1320,7 @@ async function saveDbToPostgres() {
       { collection: 'auditLogs', items: db.auditLogs || [] },
       { collection: 'dataRequests', items: db.dataRequests || [] },
       { collection: 'breachIncidents', items: db.breachIncidents || [] },
+      { collection: 'inboundMessages', items: db.inboundMessages || [] },
       { collection: 'settings', items: db.settings ? [{ id: 'standalone', ...db.settings }] : [] }
     ];
     for (const rec of records) {
@@ -1600,6 +1676,7 @@ async function initPostgres() {
       auditLogs: recordsOf('auditLogs').sort(byNewest('at')),
       dataRequests: recordsOf('dataRequests').sort(byNewest('createdAt')),
       breachIncidents: recordsOf('breachIncidents').sort(byNewest('detectedAt')),
+      inboundMessages: recordsOf('inboundMessages').sort(byNewest('receivedAt')),
       // Settings were previously not stored in PostgreSQL; keep the loaded ones
       settings: storedSettings || db.settings
     };
@@ -1633,9 +1710,7 @@ function saveDb() {
 
   // Push updates to Firestore
   if (firestoreDb) {
-    saveDbToFirestore().catch(err => {
-      console.error('❌ Failed to synchronize database changes with Firestore:', err);
-    });
+    queueFirestoreSave();
   }
 
   // Push updates to PostgreSQL if activated
@@ -1652,7 +1727,7 @@ function escapeHtml(text: string): string {
 }
 
 // Simulated real-time triggers for notification emails
-async function dispatchEmail(
+async function dispatchEmailRecord(
   to: string,
   subject: string,
   textBody: string,
@@ -1669,12 +1744,16 @@ async function dispatchEmail(
     attachmentType?: string;
     /** The message contains a credential (e.g. temporary password) */
     containsCredentials?: boolean;
+    /** Answering a farm owner's reply (InboundMessage id) */
+    replyToInboundId?: string;
+    /** Message-ID of the email being answered, to keep the thread */
+    inReplyTo?: string;
     /** Text (such as a one-time link) left out of the stored copy whenever the email is really sent */
     secrets?: string[];
   }
-) {
+): Promise<SimulatedEmail> {
   const settings = getSettings();
-  const { secrets, ...stored } = extra || {};
+  const { secrets, inReplyTo, ...stored } = extra || {};
   // When the email is really delivered, the stored copy never keeps credentials
   const realDelivery = !DEMO_MODE && (settings.emailServiceType || 'simulation') !== 'simulation';
   const redactStoredCopy = !!extra?.containsCredentials && realDelivery;
@@ -1697,6 +1776,11 @@ async function dispatchEmail(
     ...stored
   };
   db.simulatedEmails.unshift(newEmail);
+  // Message-ID and Reply-To let farm owners' email replies come back to the portal
+  const fromAddress = (settings.emailServiceType === 'brevo' ? settings.brevoSenderEmail : settings.smtpFrom) || 'noreply@adubiaro.com';
+  const ourMessageId = portalMessageId(newEmail.id, fromAddress);
+  const replyCfg = replySettings(settings);
+  const replyTo = replyCfg.enabled ? replyCfg.replyTo || undefined : undefined;
 
   // 2. Real dispatch based on configuration (never in the demo)
   const svc = DEMO_MODE ? 'simulation' : settings.emailServiceType || 'simulation';
@@ -1713,7 +1797,7 @@ async function dispatchEmail(
           }
         ] : undefined;
 
-        await sendSmtpEmail({
+        newEmail.providerMessageId = (await sendSmtpEmail({
           host: settings.smtpHost,
           port: settings.smtpPort || 587,
           secure: settings.smtpSecure !== false,
@@ -1724,8 +1808,11 @@ async function dispatchEmail(
           subject,
           text: textBody,
           html: htmlBody,
-          attachments
-        });
+          attachments,
+          messageId: ourMessageId,
+          replyTo,
+          inReplyTo
+        })) || ourMessageId;
         newEmail.deliveryStatus = 'delivered';
         console.log(`📧 Fully routed REAL SMTP Email to ${to}: ${subject}`);
       } catch (e: any) {
@@ -1741,15 +1828,17 @@ async function dispatchEmail(
   } else if (svc === 'brevo') {
     if (settings.brevoApiKey) {
       try {
-        await sendBrevoEmail({
+        newEmail.providerMessageId = (await sendBrevoEmail({
           apiKey: settings.brevoApiKey,
           senderName: settings.brevoSenderName || brandName(settings),
           senderEmail: requireBrevoSender(settings.brevoSenderEmail),
           to,
           subject,
           text: textBody,
-          html: htmlBody
-        });
+          html: htmlBody,
+          replyTo,
+          inReplyTo
+        })) || undefined;
         newEmail.deliveryStatus = 'delivered';
         console.log(`📧 Fully routed REAL Brevo API Email to ${to}: ${subject}`);
       } catch (e: any) {
@@ -1769,7 +1858,12 @@ async function dispatchEmail(
 
   // Persist the state after the dispatch is complete
   saveDb();
-  return newEmail.deliveryStatus;
+  return newEmail;
+}
+
+/** Sends an email and returns how it went: delivered, simulated or failed. */
+async function dispatchEmail(...args: Parameters<typeof dispatchEmailRecord>) {
+  return (await dispatchEmailRecord(...args)).deliveryStatus;
 }
 
 /**
@@ -3846,9 +3940,10 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
     existingUsersMatchedCount: 0,
     holdingsAlreadyPresent: 0,
     amountsUpdated: 0,
-    /** Holdings whose "returns paid to date" payout was added or changed */
-    roiRecordedCount: 0,
-    totalRoiPaid: 0,
+    accountsRepaired: 0,
+    roiRecorded: 0,
+    roiTotal: 0,
+    verification: null as null | { checked: number; ok: number; sheetInvested: number; sheetRoi: number; problems: Array<{ row: number; name: string; problem: string }> },
     farmsCreatedCount: 0,
     farmsCreated: [] as string[],
     plotsCreatedCount: 0,
@@ -3859,7 +3954,7 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
     errors: [] as { row: number; username?: string; name?: string; error: string }[],
     warnings: [] as { row: number; name?: string; message: string }[],
     globalWarnings,
-    rows: [] as Array<{ row: number; status: 'new_user' | 'existing_user' | 'already_present' | 'amount_updated' | 'skipped' | 'error'; name: string; email: string; username: string; farm: string; size: string; crop: string; amount: number; roiPaid: number }>
+    rows: [] as Array<{ row: number; status: 'new_user' | 'existing_user' | 'already_present' | 'amount_updated' | 'skipped' | 'error'; name: string; email: string; username: string; farm: string; size: string; crop: string; amount: number; roi: number }>
   };
 
   const isManager = currentUser.role === UserRole.FARM_MANAGER;
@@ -3891,23 +3986,20 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
     existingPool.set(k, [...(existingPool.get(k) || []), h]);
   }
   const amountUpdates: Array<() => void> = [];
-
-  // Returns paid before the import are kept as one paid payout per plot, period
-  // "To date". Re-importing the sheet updates that payout instead of adding another.
+  const accountRepairs = new Map<string, () => void>();
+  // Which holding each sheet row ended up on, to verify after saving
+  const rowLinks: Array<{ row: number; name: string; farm: string; holdingId: string; amount: number; roi: number }> = [];
   const financialsToAdd: FinancialSummary[] = [];
-  const financialUpdates: Array<() => void> = [];
-  const importDate = new Date().toISOString().split('T')[0];
-  const queueRoiPaid = (plotId: string, r: NormalizedImportRow) => {
+  // "Total ROI paid" from the sheet becomes one paid payout per farm, marked
+  // so a re-import updates it instead of adding another.
+  const recordRoi = (plotId: string, r: NormalizedImportRow, invested: number) => {
     if (!(r.roiPaid > 0)) return;
-    const roiPercentage = r.investmentAmount > 0 ? Math.round((r.roiPaid / r.investmentAmount) * 1000) / 10 : 0;
-    const existing = db.financials.find(f => f.plotId === plotId && f.period === IMPORTED_ROI_PERIOD)
-      || financialsToAdd.find(f => f.plotId === plotId);
+    const pct = invested > 0 ? Math.round((r.roiPaid / invested) * 10000) / 100 : 0;
+    const existing = db.financials.find(fin => fin.plotId === plotId && fin.period === IMPORTED_ROI_PERIOD) ||
+      financialsToAdd.find(fin => fin.plotId === plotId && fin.period === IMPORTED_ROI_PERIOD);
     if (existing) {
-      if (Math.abs((existing.payoutAmount || 0) - r.roiPaid) < 0.005) return;
-      financialUpdates.push(() => {
-        existing.payoutAmount = r.roiPaid;
-        existing.roiPercentage = roiPercentage;
-      });
+      if (Number(existing.payoutAmount) !== r.roiPaid) amountUpdates.push(() => { existing.payoutAmount = r.roiPaid; existing.roiPercentage = pct; });
+      else return;
     } else {
       financialsToAdd.push({
         id: `fin-imp-${Date.now()}-${r.rowNum}-${Math.random().toString(36).slice(2, 6)}`,
@@ -3915,17 +4007,27 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
         uploadedBy: currentUser.id,
         period: IMPORTED_ROI_PERIOD,
         year: new Date().getFullYear(),
-        roiPercentage,
+        roiPercentage: pct,
         payoutAmount: r.roiPaid,
-        payoutDate: importDate,
+        payoutDate: new Date().toISOString().split('T')[0],
         status: FinancialStatus.PAID,
-        notes: 'Returns paid before this record was imported (from the import spreadsheet).'
-      });
+        notes: 'Total returns paid before the portal, imported from spreadsheet.'
+      } as FinancialSummary);
     }
-    results.roiRecordedCount++;
-    results.totalRoiPaid += r.roiPaid;
+    results.roiRecorded++;
+    results.roiTotal += r.roiPaid;
   };
-
+  // An earlier import may have stored the name in the email field and the
+  // email in the name field. Find such an account so it is repaired, not duplicated.
+  const findSwappedAccount = (r: NormalizedImportRow) => {
+    const nameKey = r.name.trim().toLowerCase();
+    return db.users.find(u =>
+      u.role === UserRole.INVESTOR &&
+      !u.privacy?.anonymisedAt &&
+      ((u.name || '').trim().toLowerCase() === r.email ||
+        ((u.email || '').trim().toLowerCase() === nameKey && !/@/.test(u.email || '')))
+    );
+  };
   // When several accounts share an email, use the one that already holds plots
   const pickAccount = (email: string) => {
     const candidates = db.users.filter(u => (u.email || '').toLowerCase() === email);
@@ -3937,7 +4039,7 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
     r.warnings.forEach(message => results.warnings.push({ row: rowNum, name: r.name, message }));
     const sizeLabel = `${r.size} ${r.sizeUnit}${r.size === 1 ? '' : 's'}`;
     const report = (status: 'new_user' | 'existing_user' | 'already_present' | 'amount_updated' | 'skipped' | 'error') =>
-      results.rows.push({ row: rowNum, status, name: r.name, email: r.email, username: r.username, farm: r.farmName, size: r.farmName ? sizeLabel : '', crop: r.farmName ? r.cropType : '', amount: r.investmentAmount, roiPaid: r.roiPaid });
+      results.rows.push({ row: rowNum, status, name: r.name, email: r.email, username: r.username, farm: r.farmName, size: r.farmName ? sizeLabel : '', crop: r.farmName ? r.cropType : '', amount: r.investmentAmount, roi: r.roiPaid });
 
     if (r.errors.length > 0) {
       results.failCount++;
@@ -3994,14 +4096,27 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
     }
 
     // Find or create the investor account (matched by email, then username)
+    let repairedFrom: string | null = null;
+    if (!usersToAdd.some(u => u.email.toLowerCase() === r.email) && !pickAccount(r.email)) {
+      const broken = findSwappedAccount(r);
+      if (broken) {
+        repairedFrom = (broken.email || '').trim().toLowerCase();
+        if (!accountRepairs.has(broken.id)) {
+          accountRepairs.set(broken.id, () => { broken.name = r.name; broken.email = r.email; if (r.phone && !broken.phone) broken.phone = r.phone; });
+          results.accountsRepaired++;
+          results.warnings.push({ row: rowNum, name: r.name, message: 'An existing account had the name and email the wrong way round; it was corrected.' });
+        }
+      }
+    }
     let targetUser: User | undefined =
       usersToAdd.find(u => u.email.toLowerCase() === r.email) ||
       pickAccount(r.email) ||
+      (repairedFrom !== null ? findSwappedAccount(r) : undefined) ||
       (!r.usernameGenerated ? usersToAdd.find(u => u.username.toLowerCase() === r.username.toLowerCase()) || db.users.find(u => u.username.toLowerCase() === r.username.toLowerCase()) : undefined);
 
     let isNewUser = false;
     if (targetUser) {
-      if (targetUser.email.toLowerCase() !== r.email) {
+      if (repairedFrom === null && targetUser.email.toLowerCase() !== r.email) {
         results.failCount++;
         results.errors.push({ row: rowNum, username: r.username, name: r.name, error: `Username "${r.username}" already belongs to a different email address.` });
         report('error');
@@ -4046,18 +4161,24 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
     }
 
     if (matchedFarm && !isNewUser && !usersToAdd.includes(targetUser)) {
-      const pool = existingPool.get(holdingKey(r.email, farmKeyOf(matchedFarm.name), r.size, r.sizeUnit));
+      const pool = existingPool.get(holdingKey(r.email, farmKeyOf(matchedFarm.name), r.size, r.sizeUnit)) ||
+        (repairedFrom ? existingPool.get(holdingKey(repairedFrom, farmKeyOf(matchedFarm.name), r.size, r.sizeUnit)) : undefined);
       if (pool && pool.length > 0) {
         const existing = pool.shift()!;
-        queueRoiPaid(existing.plotId, r);
-        if (!(Number(existing.investmentAmount) > 0) && r.investmentAmount > 0) {
-          // Holding exists but has no amount: fill it in from the spreadsheet
+        rowLinks.push({ row: rowNum, name: r.name, farm: r.farmName, holdingId: existing.id, amount: r.investmentAmount, roi: r.roiPaid });
+        const roiBefore = results.roiRecorded;
+        recordRoi(existing.plotId, r, r.investmentAmount || Number(existing.investmentAmount) || 0);
+        const roiChanged = results.roiRecorded > roiBefore;
+        if (r.investmentAmount > 0 && Number(existing.investmentAmount) !== r.investmentAmount) {
+          // The sheet has an amount the portal lacks (or a corrected one): use it
           amountUpdates.push(() => {
             existing.investmentAmount = r.investmentAmount;
             if (r.startDate) existing.startDate = r.startDate;
           });
           results.amountsUpdated++;
           results.totalInvestment += r.investmentAmount;
+          report('amount_updated');
+        } else if (roiChanged) {
           report('amount_updated');
         } else {
           results.holdingsAlreadyPresent++;
@@ -4089,6 +4210,28 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
         }
       }
 
+      // No plot number: reuse an unowned plot of the same size in this estate
+      // (e.g. one left without its owner link by an interrupted save) rather
+      // than creating a duplicate.
+      if (!assignedPlotId && !r.plotNumber) {
+        const sameSize = (p: FarmPlot) =>
+          Math.abs((Number(p.sizeHectares) || 0) - (Number(r.size) || 0)) < 0.0001 &&
+          String(p.sizeUnit || 'acre').toLowerCase() === String(r.sizeUnit || 'acre').toLowerCase();
+        const reusable = db.plots.find(p =>
+          p.farmId === matchedFarm!.id &&
+          sameSize(p) &&
+          !db.investorPlots.some(ip => ip.plotId === p.id && ip.isActive !== false) &&
+          !investorPlotsToAdd.some(ip => ip.plotId === p.id)
+        );
+        if (reusable) {
+          assignedPlotId = reusable.id;
+          plotUpdates.push(() => {
+            reusable.status = PlotStatus.ACTIVE;
+            if (r.cropType) reusable.cropType = r.cropType;
+          });
+        }
+      }
+
       if (!assignedPlotId) {
         let pNum = r.plotNumber;
         if (!pNum) {
@@ -4108,8 +4251,10 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
         });
       }
 
+      const newHoldingId = `invplot-${Date.now()}-${rowNum}-${Math.random().toString(36).slice(2, 6)}`;
+      rowLinks.push({ row: rowNum, name: r.name, farm: r.farmName, holdingId: newHoldingId, amount: r.investmentAmount, roi: r.roiPaid });
       investorPlotsToAdd.push({
-        id: `invplot-${Date.now()}-${rowNum}-${Math.random().toString(36).slice(2, 6)}`,
+        id: newHoldingId,
         investorId: targetUser.id,
         plotId: assignedPlotId,
         investmentAmount: r.investmentAmount,
@@ -4118,7 +4263,7 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
         contractRef: r.contractRef ? String(r.contractRef).trim() : `CON-BLK-${Date.now().toString().slice(-5)}-${rowNum}`,
         isActive: true
       });
-      queueRoiPaid(assignedPlotId, r);
+      recordRoi(assignedPlotId, r, r.investmentAmount);
       affectedFarmIds.add(matchedFarm.id);
       results.plotsCreatedCount++;
       results.totalInvestment += r.investmentAmount;
@@ -4134,9 +4279,9 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
   }
 
   // Persist changes if any succeeded
-  if (usersToAdd.length > 0 || plotsToAdd.length > 0 || investorPlotsToAdd.length > 0 || farmsToAdd.length > 0 || amountUpdates.length > 0 || financialsToAdd.length > 0 || financialUpdates.length > 0) {
+  if (usersToAdd.length > 0 || plotsToAdd.length > 0 || investorPlotsToAdd.length > 0 || farmsToAdd.length > 0 || amountUpdates.length > 0 || accountRepairs.size > 0 || financialsToAdd.length > 0) {
+    accountRepairs.forEach(apply => apply());
     amountUpdates.forEach(apply => apply());
-    financialUpdates.forEach(apply => apply());
     db.financials.push(...financialsToAdd);
     db.farms.push(...farmsToAdd);
     db.users.push(...usersToAdd);
@@ -4157,7 +4302,7 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
     });
 
     recordAudit(db, currentUser, 'data.import_investors', {
-      details: `users=${usersToAdd.length}; holdings=${investorPlotsToAdd.length}; amountsUpdated=${amountUpdates.length}; roiPaid=${results.roiRecordedCount}; farms=${farmsToAdd.length}; welcomeEmails=${sendWelcomeEmails}`
+      details: `users=${usersToAdd.length}; holdings=${investorPlotsToAdd.length}; amountsUpdated=${amountUpdates.length}; accountsRepaired=${accountRepairs.size}; roiPayouts=${results.roiRecorded}; farms=${farmsToAdd.length}; welcomeEmails=${sendWelcomeEmails}`
     });
     saveDb();
 
@@ -4169,6 +4314,30 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
       results.welcomeEmailsFailed = outcome.failed;
     }
   }
+
+  // Read back what was saved: every sheet row should now be a farm in its
+  // estate, owned by that person, with the sheet's amount and ROI paid.
+  const problems: Array<{ row: number; name: string; problem: string }> = [];
+  for (const link of rowLinks) {
+    const h = db.investorPlots.find(x => x.id === link.holdingId && x.isActive !== false);
+    const plot = h && db.plots.find(p => p.id === h.plotId);
+    const farm = plot && db.farms.find(f => f.id === plot.farmId);
+    const owner = h && db.users.find(u => u.id === h.investorId);
+    if (!h || !plot || !farm || !owner) { problems.push({ row: link.row, name: link.name, problem: 'Not linked to a farm in an estate.' }); continue; }
+    if (farmKeyOf(farm.name) !== farmKeyOf(link.farm)) problems.push({ row: link.row, name: link.name, problem: `Saved under "${farm.name}" instead of "${link.farm}".` });
+    if (link.amount > 0 && Number(h.investmentAmount) !== link.amount) problems.push({ row: link.row, name: link.name, problem: `Amount shows ₦${Number(h.investmentAmount).toLocaleString()} instead of ₦${link.amount.toLocaleString()}.` });
+    if (link.roi > 0) {
+      const paid = db.financials.filter(fin => fin.plotId === plot.id && String(fin.status).toLowerCase() === 'paid').reduce((s2, fin) => s2 + (Number(fin.payoutAmount) || 0), 0);
+      if (paid < link.roi) problems.push({ row: link.row, name: link.name, problem: `ROI paid shows ₦${paid.toLocaleString()} instead of ₦${link.roi.toLocaleString()}.` });
+    }
+  }
+  results.verification = {
+    checked: dryRun ? 0 : rowLinks.length,
+    ok: dryRun ? 0 : rowLinks.length - new Set(problems.map(p => p.row)).size,
+    sheetInvested: rowLinks.reduce((s2, l) => s2 + l.amount, 0),
+    sheetRoi: rowLinks.reduce((s2, l) => s2 + l.roi, 0),
+    problems: dryRun ? [] : problems
+  };
 
   return results;
 }
@@ -4821,6 +4990,27 @@ app.post('/api/admin/users/:id/message', requireAuth, upload.single('attachment'
 });
 
 // Admin Route to broadcast message/attachment to multiple investors in one action
+// Estates with the farm owners in each, for "message everyone in an estate"
+app.get('/api/messages/estate-recipients', requireAuth, (req, res) => {
+  const currentUser = (req as any).user as User;
+  if (currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.FARM_MANAGER) {
+    return res.status(403).json({ error: 'Admin or Manager access required' });
+  }
+  const managed = currentUser.role === UserRole.FARM_MANAGER
+    ? new Set(db.assignments.filter(a => a.managerId === currentUser.id && a.isActive !== false).map(a => a.farmId))
+    : null;
+  const live = new Set(db.users.filter(u => u.role === UserRole.INVESTOR && !u.privacy?.anonymisedAt && u.isActive !== false).map(u => u.id));
+  const estates = db.farms
+    .filter(f => !managed || managed.has(f.id))
+    .map(f => {
+      const plotIds = new Set(db.plots.filter(p => p.farmId === f.id).map(p => p.id));
+      const investorIds = [...new Set(db.investorPlots.filter(ip => ip.isActive !== false && plotIds.has(ip.plotId) && live.has(ip.investorId)).map(ip => ip.investorId))];
+      return { id: f.id, name: f.name, location: [f.location, f.state].filter(Boolean).join(', '), investorIds };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  res.json(estates);
+});
+
 app.post('/api/admin/broadcast', requireAuth, upload.single('attachment'), async (req, res) => {
   const currentUser = (req as any).user as User;
   if (currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.FARM_MANAGER) {
@@ -5896,6 +6086,19 @@ app.get('/api/admin/ownership-overview', requireAuth, (req, res) => {
 // Admin: add, edit and delete holdings and payouts
 registerHoldingRoutes(app, { getDb: () => db, saveDb, getSettings, requireAuth });
 registerEstateMergeRoute(app, { getDb: () => db, saveDb, getSettings, requireAuth });
+registerSpareAccountRoutes(app, { getDb: () => db, saveDb, requireAuth });
+const repliesCtx = {
+  getDb: () => db,
+  saveDb,
+  getSettings,
+  requireAuth,
+  investorIdsForManager,
+  sendEmail: (to: string, subject: string, text: string, html: string, extra: Record<string, any>) =>
+    dispatchEmailRecord(to, subject, text, html, 'Reply', extra)
+};
+registerReplyRoutes(app, repliesCtx);
+registerOwnerMessageRoutes(app, repliesCtx);
+startReplyPolling(repliesCtx);
 
 // Admin: read-only integrity report (broken links, duplicates, hidden records)
 app.get('/api/admin/data-health', requireAuth, (req, res) => {

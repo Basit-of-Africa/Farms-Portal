@@ -30,7 +30,7 @@ interface Overview {
   generatedAt: string;
   farms: FarmRow[];
   unlinked: Array<{ holdingId: string; investorId: string | null; investorName: string; email: string; reason: string; land: string; invested: number }>;
-  totals: { farms: number; plots: number; activeHoldings: number; investorsWithHoldings: number; invested: number; holdingsWithAmount: number; landText: string };
+  totals: { farms: number; plots: number; activeHoldings: number; investorsWithHoldings: number; invested: number; holdingsWithAmount: number; landText: string; returnsPaid: number };
 }
 
 export default function OwnershipOverview({ token, onSelectFarm, onSelectInvestor }: { token: string; onSelectFarm: (id: string) => void; onSelectInvestor: (id: string) => void }) {
@@ -73,8 +73,8 @@ export default function OwnershipOverview({ token, onSelectFarm, onSelectInvesto
     const t = data.totals;
     const lines = [
       `Estates summary (${new Date(data.generatedAt).toLocaleString()})`,
-      `Totals: ${t.farms} farms, ${t.plots} plots, ${t.activeHoldings} active holdings (${t.holdingsWithAmount} with an amount), ${t.investorsWithHoldings} investors with holdings, ${formatNaira(t.invested)} invested, land ${t.landText}`,
-      ...data.farms.map(f => `- ${f.name}${f.duplicateName ? ' [DUPLICATE NAME]' : ''}: ${f.plots} plots (${f.landText}), ${f.holdings} holdings, ${f.investors.length} investors, ${formatNaira(f.invested)}`),
+      `Totals: ${t.farms} farms, ${t.plots} plots, ${t.activeHoldings} active holdings (${t.holdingsWithAmount} with an amount), ${t.investorsWithHoldings} investors with holdings, ${formatNaira(t.invested)} invested, ${formatNaira(t.returnsPaid)} ROI paid, land ${t.landText}`,
+      ...data.farms.map(f => `- ${f.name}${f.duplicateName ? ' [DUPLICATE NAME]' : ''}: ${f.plots} plots (${f.landText}), ${f.holdings} holdings, ${f.investors.length} investors, ${formatNaira(f.invested)} invested, ${formatNaira(f.returnsPaid || 0)} ROI paid`),
       `Holdings not linked to any farm: ${data.unlinked.length} (${formatNaira(data.unlinked.reduce((s, u) => s + u.invested, 0))})`,
       ...Object.entries(data.unlinked.reduce((m: Record<string, number>, u) => ((m[u.reason.replace(/\(.*\)/, '').trim()] = (m[u.reason.replace(/\(.*\)/, '').trim()] || 0) + 1), m), {})).map(([r, n]) => `  - ${r}: ${n}`)
     ];

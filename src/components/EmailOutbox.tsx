@@ -5,13 +5,16 @@
 
 import React, { useState, useEffect } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { AlertCircle, ArrowLeft, CheckCircle, Edit05, Paperclip, SearchLg, Send01, Trash01, UploadCloud02 } from '@untitledui/icons';
+import { AlertCircle, ArrowLeft, CheckCircle, Edit05, Inbox01, Paperclip, SearchLg, Send01, Trash01, UploadCloud02 } from '@untitledui/icons';
 import { SimulatedEmail, User as UserType, UserRole } from '../types';
 import { readJsonResponse, shrinkImage, emailOutcome } from '../lib/utils';
 import { PageTitle } from './ui/summary';
 import { Avatar } from '@/components/base/avatar/avatar';
 import { BadgeWithDot } from '@/components/base/badges/badges';
 import { Card, CardPagination, MetricCard, Segmented, percent } from './dashboard/kit';
+import ReplyInbox from './ReplyInbox';
+
+interface EstateRecipients { id: string; name: string; location: string; investorIds: string[] }
 
 const EMAILS_PER_PAGE = 20;
 const secondaryBtn = 'inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer';
@@ -43,7 +46,10 @@ export default function EmailOutbox({ token, refreshSignal, role }: EmailOutboxP
   const [emailPage, setEmailPage] = useState(1);
 
   // Broadcast related state variables
-  const [activeTab, setActiveTab] = useState<'logs' | 'broadcast'>('logs');
+  const [activeTab, setActiveTab] = useState<'logs' | 'broadcast' | 'replies'>('logs');
+  const [unreadReplies, setUnreadReplies] = useState(0);
+  const [estates, setEstates] = useState<EstateRecipients[]>([]);
+  const [estateFilter, setEstateFilter] = useState<string>('');
   const [investors, setInvestors] = useState<UserType[]>([]);
   const [selectedInvestorIds, setSelectedInvestorIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -97,16 +103,48 @@ export default function EmailOutbox({ token, refreshSignal, role }: EmailOutboxP
     }
   };
 
+  // Estates and the farm owners in each, for "everyone in an estate"
+  const fetchEstates = async () => {
+    try {
+      const res = await fetch('/api/messages/estate-recipients', { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setEstates(await res.json());
+    } catch {
+      // The estate picker stays hidden
+    }
+  };
+
   useEffect(() => {
     if (activeTab === 'broadcast') {
       fetchInvestors();
+      fetchEstates();
     }
   }, [activeTab, token]);
 
+  // Unread count for the Inbox button
+  useEffect(() => {
+    if (role === UserRole.INVESTOR) return;
+    fetch('/api/replies', { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => d && setUnreadReplies(d.unread || 0))
+      .catch(() => undefined);
+  }, [token, refreshSignal, role]);
+
+  const estatesOf = (investorId: string) => estates.filter(e => e.investorIds.includes(investorId)).map(e => e.name);
+  const chosenEstate = estates.find(e => e.id === estateFilter);
+
   const filteredInvestors = investors.filter(inv => {
     const q = searchQuery.toLowerCase();
+    if (chosenEstate && !chosenEstate.investorIds.includes(inv.id)) return false;
     return inv.name.toLowerCase().includes(q) || inv.email.toLowerCase().includes(q);
   });
+
+  const handleSelectEstate = (estate: EstateRecipients) => {
+    const ids = estate.investorIds.filter(id => investors.some(inv => inv.id === id));
+    setSelectedInvestorIds(Array.from(new Set([...selectedInvestorIds, ...ids])));
+  };
+  const handleClearEstate = (estate: EstateRecipients) => {
+    setSelectedInvestorIds(selectedInvestorIds.filter(id => !estate.investorIds.includes(id)));
+  };
 
   const handleToggleInvestor = (id: string) => {
     if (selectedInvestorIds.includes(id)) {
@@ -255,6 +293,7 @@ export default function EmailOutbox({ token, refreshSignal, role }: EmailOutboxP
     setBroadcastForm({ subject: '', body: '' });
     setSelectedInvestorIds([]);
     setSearchQuery('');
+    setEstateFilter('');
     setIsMarketingBroadcast(false);
     setBroadcastError(null);
     handleRemoveAttachment();
@@ -273,26 +312,45 @@ export default function EmailOutbox({ token, refreshSignal, role }: EmailOutboxP
       <PageTitle
         title="Messages"
         subtitle={
-          composing
+          canSend && activeTab === 'replies'
+            ? "Farm owners' replies and the messages they start in the portal."
+            : composing
             ? 'Email the investors you choose. Each one also gets a notification in the portal.'
             : role === UserRole.INVESTOR
               ? 'Emails the portal has sent you.'
               : 'Every email the portal sends, and whether it arrived.'
         }
         actions={
-          canSend && (composing ? (
-            <button onClick={() => { resetCompose(); setActiveTab('logs'); }} className={secondaryBtn}>
-              <ArrowLeft className="size-5 text-fg-quaternary" aria-hidden="true" /> Sent emails
-            </button>
-          ) : (
-            <button onClick={() => { setBroadcastSuccess(null); setActiveTab('broadcast'); }} className={primaryBtn}>
-              <Edit05 className="size-5" aria-hidden="true" /> New message
-            </button>
-          ))
+          canSend && (
+            <div className="flex flex-wrap gap-2">
+              {activeTab !== 'logs' && (
+                <button onClick={() => { resetCompose(); setActiveTab('logs'); }} className={secondaryBtn}>
+                  <ArrowLeft className="size-5 text-fg-quaternary" aria-hidden="true" /> Sent emails
+                </button>
+              )}
+              {activeTab !== 'replies' && (
+                <button id="btn-inbox" onClick={() => setActiveTab('replies')} className={secondaryBtn}>
+                  <Inbox01 className="size-5 text-fg-quaternary" aria-hidden="true" /> Inbox
+                  {unreadReplies > 0 && (
+                    <span className="ml-0.5 min-w-5 rounded-full bg-brand-solid px-1.5 py-0.5 text-xs leading-none text-white" aria-label={`${unreadReplies} unread`}>
+                      {unreadReplies}
+                    </span>
+                  )}
+                </button>
+              )}
+              {activeTab !== 'broadcast' && (
+                <button onClick={() => { setBroadcastSuccess(null); setActiveTab('broadcast'); }} className={primaryBtn}>
+                  <Edit05 className="size-5" aria-hidden="true" /> New message
+                </button>
+              )}
+            </div>
+          )
         }
       />
 
-      {composing ? (
+      {canSend && activeTab === 'replies' ? (
+        <ReplyInbox token={token} isAdmin={role === UserRole.ADMIN} onUnreadChange={setUnreadReplies} />
+      ) : composing ? (
         <form onSubmit={handleSendBroadcast} className="grid grid-cols-1 items-start gap-6 xl:grid-cols-5">
           {/* Recipients */}
           <Card
@@ -302,6 +360,34 @@ export default function EmailOutbox({ token, refreshSignal, role }: EmailOutboxP
             bodyClassName="p-0 md:p-0"
           >
             <div className="flex flex-col gap-3 border-b border-secondary px-4 py-3 md:px-6">
+              {estates.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="estate-filter" className="text-sm font-medium text-secondary">Farm owners in an estate</label>
+                  <select id="estate-filter" value={estateFilter} onChange={e => setEstateFilter(e.target.value)} className={controlCls}>
+                    <option value="">All estates</option>
+                    {estates.map(e => (
+                      <option key={e.id} value={e.id}>
+                        {e.name} ({e.investorIds.length} farm owner{e.investorIds.length === 1 ? '' : 's'})
+                      </option>
+                    ))}
+                  </select>
+                  {chosenEstate && (() => {
+                    const inEstate = chosenEstate.investorIds.filter(id => investors.some(inv => inv.id === id));
+                    const allIn = inEstate.length > 0 && inEstate.every(id => selectedInvestorIds.includes(id));
+                    return (
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => handleSelectEstate(chosenEstate)} disabled={inEstate.length === 0 || allIn} className={`${primaryBtn} disabled:opacity-50`}>
+                          {allIn ? `All ${inEstate.length} selected` : `Select all ${inEstate.length} in ${chosenEstate.name}`}
+                        </button>
+                        <button type="button" onClick={() => handleClearEstate(chosenEstate)} className={secondaryBtn}>
+                          Clear this estate
+                        </button>
+                      </div>
+                    );
+                  })()}
+                  <p className="text-sm text-tertiary">To message several estates, choose another estate and select it too.</p>
+                </div>
+              )}
               <div className="relative">
                 <SearchLg className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-quaternary" aria-hidden="true" />
                 <input
@@ -345,6 +431,9 @@ export default function EmailOutbox({ token, refreshSignal, role }: EmailOutboxP
                         <span className="min-w-0">
                           <span className="block truncate text-sm font-medium text-primary">{inv.name}</span>
                           <span className="block truncate text-sm text-tertiary">{inv.email}</span>
+                          {estatesOf(inv.id).length > 0 && (
+                            <span className="block truncate text-xs text-tertiary">{estatesOf(inv.id).join(' · ')}</span>
+                          )}
                         </span>
                       </label>
                     </li>
