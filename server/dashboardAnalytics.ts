@@ -50,7 +50,7 @@ const monthKey = (iso: string) => (iso || '').slice(0, 7);
 const isPaid = (p: AnalyticsPayout) => p.status === 'paid';
 // Imported "paid to date" totals carry the import date, not when the money was
 // paid, so they count towards totals but not towards any one month.
-const isLumpSum = (p: AnalyticsPayout) => String(p.period || '').toLowerCase() === 'to date';
+const isLumpSum = (p: AnalyticsPayout) => ['to date', 'paid before the portal'].includes(String(p.period || '').toLowerCase());
 
 export function monthRange(today: Date, back: number, ahead: number): string[] {
   const out: string[] = [];

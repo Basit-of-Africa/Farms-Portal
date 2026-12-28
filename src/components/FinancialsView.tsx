@@ -125,7 +125,7 @@ export default function FinancialsView({ user, token, refreshSignal }: Financial
   const today = new Date().toISOString().slice(0, 10);
   // "Paid to date" totals imported from a spreadsheet carry the import date,
   // so they count in totals but not in any one period or average.
-  const isLumpSum = (f: any) => String(f.period || '').toLowerCase() === 'to date';
+  const isLumpSum = (f: any) => ['to date', 'paid before the portal'].includes(String(f.period || '').toLowerCase());
   // An unpaid payout whose date has passed is overdue, even if it was saved as pending
   const statusOf = (f: any): string =>
     f.status === 'paid' ? 'paid' : f.status === 'overdue' || (f.payoutDate && f.payoutDate < today) ? 'overdue' : f.status === 'partial' ? 'partial' : 'pending';

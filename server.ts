@@ -3997,17 +3997,20 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
   const recordRoi = (plotId: string, r: NormalizedImportRow, invested: number) => {
     if (!(r.roiPaid > 0)) return;
     const pct = invested > 0 ? Math.round((r.roiPaid / invested) * 10000) / 100 : 0;
-    const existing = db.financials.find(fin => fin.plotId === plotId && fin.period === IMPORTED_ROI_PERIOD) ||
-      financialsToAdd.find(fin => fin.plotId === plotId && fin.period === IMPORTED_ROI_PERIOD);
+    // Also find one stored under the older name, so it is updated rather than doubled
+    const isImportedRoi = (fin: FinancialSummary) => fin.period === IMPORTED_ROI_PERIOD || fin.period === 'Paid before the portal';
+    const existing = db.financials.find(fin => fin.plotId === plotId && isImportedRoi(fin)) ||
+      financialsToAdd.find(fin => fin.plotId === plotId && isImportedRoi(fin));
     const paidOn = r.roiPaidDate || '';
     if (existing) {
       const amountChanged = Number(existing.payoutAmount) !== r.roiPaid;
       const dateChanged = !!paidOn && existing.payoutDate !== paidOn;
-      if (!amountChanged && !dateChanged) return;
+      if (!amountChanged && !dateChanged && existing.period === IMPORTED_ROI_PERIOD) return;
       amountUpdates.push(() => {
         existing.payoutAmount = r.roiPaid;
         existing.roiPercentage = pct;
         if (paidOn) { existing.payoutDate = paidOn; existing.year = Number(paidOn.slice(0, 4)); }
+        existing.period = IMPORTED_ROI_PERIOD;
       });
     } else {
       financialsToAdd.push({

@@ -343,7 +343,9 @@ export function planPayoutImport(
     };
     planned.record = record;
 
-    const existing = data.payouts.find(p => p.plotId === record.plotId && String(p.period).toLowerCase() === record.period.toLowerCase() && (lumpSum || Number(p.year) === year));
+    // A lump sum stored under the older name "Paid before the portal" is the same payout
+    const periodOf = (p: string) => (String(p).toLowerCase() === 'paid before the portal' ? 'to date' : String(p).toLowerCase());
+    const existing = data.payouts.find(p => p.plotId === record.plotId && periodOf(p.period) === record.period.toLowerCase() && (lumpSum || Number(p.year) === year));
     if (!existing) {
       planned.action = 'add';
       return planned;
