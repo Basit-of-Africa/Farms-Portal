@@ -6,6 +6,8 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
+// Sentry must load before Express so it can instrument it (does nothing without SENTRY_DSN)
+import './server/instrument';
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
