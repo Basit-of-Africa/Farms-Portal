@@ -42,7 +42,7 @@ import { normalizeImportRows, farmKeyOf, NormalizedImportRow } from './server/im
 import { buildHealthReport, buildOwnershipOverview, landText } from './server/dataHealth';
 import { registerHoldingRoutes, registerEstateMergeRoute } from './server/holdings';
 import { registerSpareAccountRoutes } from './server/spareAccounts';
-import { registerReplyRoutes, startReplyPolling, portalMessageId, replySettings } from './server/replies';
+import { registerReplyRoutes, registerOwnerMessageRoutes, startReplyPolling, portalMessageId, replySettings } from './server/replies';
 import {
   User,
   UserRole,
@@ -5567,6 +5567,7 @@ const repliesCtx = {
     dispatchEmail(to, subject, text, html, 'Reply', extra)
 };
 registerReplyRoutes(app, repliesCtx);
+registerOwnerMessageRoutes(app, repliesCtx);
 startReplyPolling(repliesCtx);
 
 // Admin: read-only integrity report (broken links, duplicates, hidden records)
