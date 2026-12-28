@@ -9,3 +9,7 @@ django-environ>=0.11
 dj-database-url>=2.0
 cloudinary>=1.34.0
 django-cloudinary-storage>=0.4.5
+posthog>=8,<9
+opentelemetry-api>=1.45,<1.46
+opentelemetry-sdk>=1.45,<1.46
+opentelemetry-exporter-otlp>=1.45,<1.46
