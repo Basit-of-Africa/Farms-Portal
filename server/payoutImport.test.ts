@@ -151,3 +151,17 @@ test('matches by investor alone, using the amount invested and earlier lines to 
   const single = planPayoutImport('investor,period,year,amount,payoutDate\ntunde@example.com,Q1,2027,1,2027-03-28', data);
   assert.equal(single.rows[0].plotId, 'p2'); // one farm, no estate needed
 });
+
+test('re-importing a payout with a corrected date updates it instead of adding another', () => {
+  const p = plan('estate,plot,period,year,amount,payoutDate,status\nAdubiaro Estate,A-01,Q4,2026,130000,15-Dec-26,pending\n');
+  assert.equal(p.rows[0].action, 'update');
+  assert.equal(p.rows[0].existingId, 'x1');
+  assert.ok(p.rows[0].changes!.some(c => c.includes('date 2026-12-28 → 2026-12-15')));
+});
+
+test('a lump sum stored as "Paid before the portal" is matched by "To date", not doubled', () => {
+  const withOld = { ...data, payouts: [...data.payouts, { id: 'old', plotId: 'p2', period: 'Paid before the portal', year: 2026, roiPercentage: 10, payoutAmount: 200_000, payoutDate: '2026-12-01', status: 'paid', notes: '' }] };
+  const p = planPayoutImport('estate,plot,period,year,amount,payoutDate,status\nAdubiaro Estate,A-02,To date,2024,200000,30/06/2024,paid\n', withOld);
+  assert.equal(p.rows[0].action, 'update');
+  assert.equal(p.rows[0].existingId, 'old');
+});
