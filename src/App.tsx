@@ -11,6 +11,7 @@ import ManagerDashboard from './components/ManagerDashboard';
 import InvestorDashboard from './components/InvestorDashboard';
 import FarmDetail from './components/FarmDetail';
 import FinancialsView from './components/FinancialsView';
+import OwnerMessages from './components/OwnerMessages';
 import EmailOutbox from './components/EmailOutbox';
 import NotificationBell from './components/NotificationBell';
 import SettingsView from './components/SettingsView';
@@ -552,11 +553,15 @@ export default function App() {
 
         {/* BACKGROUND TRIGGERS EMAIL OUTBOX TAB */}
         {activeTab === 'outbox' && (
-          <EmailOutbox
-            token={authToken}
-            refreshSignal={refreshSignal}
-            isAdmin={currentUser.role === UserRole.ADMIN}
-          />
+          currentUser.role === UserRole.INVESTOR ? (
+            <OwnerMessages token={authToken} />
+          ) : (
+            <EmailOutbox
+              token={authToken}
+              refreshSignal={refreshSignal}
+              isAdmin={currentUser.role === UserRole.ADMIN}
+            />
+          )
         )}
 
         {/* PRIVACY & DATA PROTECTION CENTRE (all roles) */}

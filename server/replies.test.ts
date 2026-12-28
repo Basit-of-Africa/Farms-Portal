@@ -70,3 +70,28 @@ test('guesses the IMAP server from the SMTP server', () => {
   assert.equal(guessImapHost('smtp-relay.brevo.com'), '');
   assert.equal(normaliseSubject('Fwd: RE: Hello'), 'hello');
 });
+
+import { ownerThreads, buildThread } from './replies';
+
+test('a farm owner sees each team message as a conversation with replies and answers in order', () => {
+  const d: any = {
+    users: [{ id: 'u-ada', email: 'ada@example.com', name: 'Ada', role: 'investor' }, { id: 'admin', name: 'Basit', role: 'admin', email: 'a@x.com' }],
+    simulatedEmails: [
+      { id: 'email-1', to: 'ada@example.com', recipientId: 'u-ada', senderId: 'admin', subject: 'Harvest', body: 'Harvest Monday', sentAt: '2026-12-01T09:00:00Z', category: 'Broadcast Communication' },
+      { id: 'email-2', to: 'ada@example.com', recipientId: 'u-ada', subject: 'Payout', body: 'Paid', sentAt: '2026-12-01T08:00:00Z', category: 'ROI Payout' },
+      { id: 'email-3', to: 'ada@example.com', recipientId: 'u-ada', senderId: 'admin', subject: 'Re: Harvest', body: 'Tuesday is fine', sentAt: '2026-12-01T11:00:00Z', category: 'Reply', replyToInboundId: 'in-1' }
+    ],
+    inboundMessages: [
+      { id: 'in-1', userId: 'u-ada', fromName: 'Ada', text: 'Can I come Tuesday?', receivedAt: '2026-12-01T10:00:00Z', inReplyToEmailId: 'email-1', threadId: 'email-1', source: 'portal' },
+      // a follow-up that answers the team's answer (no threadId: found through the answer)
+      { id: 'in-2', userId: 'u-ada', fromName: 'Ada', text: 'Thanks!', receivedAt: '2026-12-01T12:00:00Z', inReplyToEmailId: 'email-3', source: 'email' },
+      { id: 'in-3', userId: 'u-ada', fromName: 'Ada', subject: 'My documents', text: 'Where is my certificate?', receivedAt: '2026-12-02T09:00:00Z', threadId: 'in-3', source: 'portal' }
+    ]
+  };
+  const threads = ownerThreads(d, d.users[0]);
+  assert.deepEqual(threads.map(t => t.id), ['in-3', 'email-1']); // newest activity first; payout email is not a conversation
+  const harvest = threads.find(t => t.id === 'email-1')!;
+  assert.deepEqual(harvest.items.map(i => `${i.from}:${i.text}`), ['team:Harvest Monday', 'owner:Can I come Tuesday?', 'team:Tuesday is fine', 'owner:Thanks!']);
+  assert.equal(harvest.unread, 2);
+  assert.equal(buildThread(d, 'in-3').subject, 'My documents');
+});

@@ -315,7 +315,7 @@ export default function EmailOutbox({ token, refreshSignal, isAdmin = false }: E
             }`}
           >
             <Inbox className="h-3.5 w-3.5" />
-            <span>Replies</span>
+            <span>Inbox</span>
             {unreadReplies > 0 && (
               <span className="ml-0.5 min-w-[1.25rem] rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none text-primary-foreground" aria-label={`${unreadReplies} unread`}>
                 {unreadReplies}

@@ -166,12 +166,66 @@ export function linkIncoming(db: any, mail: IncomingEmail): LinkResult {
       receivedAt: mail.date,
       messageId: mail.messageId,
       inReplyToEmailId: original?.id,
+      threadId: original ? rootOfEmail(db, original.id) : undefined,
       matchedBy,
       fromDifferentAddress: !sender && !!owner,
       attachmentNames: mail.attachmentNames,
       source: 'email',
       isRead: false
     }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Conversations: a portal message, the owner's replies, and the team's answers
+// ---------------------------------------------------------------------------
+
+/** The conversation an email belongs to (an answer belongs to the reply it answers). */
+export function rootOfEmail(db: any, emailId: string, depth = 0): string {
+  const e: SimulatedEmail | undefined = (db.simulatedEmails || []).find((x: SimulatedEmail) => x.id === emailId);
+  if (e?.replyToInboundId && depth < 20) {
+    const parent: InboundMessage | undefined = (db.inboundMessages || []).find((m: InboundMessage) => m.id === e.replyToInboundId);
+    if (parent) return threadOf(db, parent, depth + 1);
+  }
+  return emailId;
+}
+
+export function threadOf(db: any, m: InboundMessage, depth = 0): string {
+  return m.threadId || (m.inReplyToEmailId ? rootOfEmail(db, m.inReplyToEmailId, depth) : m.id);
+}
+
+export interface ThreadItem {
+  id: string;
+  from: 'team' | 'owner';
+  name: string;
+  text: string;
+  at: string;
+  source?: 'email' | 'portal';
+  attachmentUrl?: string;
+  attachmentName?: string;
+  deliveryStatus?: string;
+}
+
+/** Everything in one conversation, oldest first. */
+export function buildThread(db: any, threadId: string): { subject: string; items: ThreadItem[]; ownerId: string | null } {
+  const emails: SimulatedEmail[] = db.simulatedEmails || [];
+  const users: User[] = db.users || [];
+  const nameOf = (id?: string) => users.find(u => u.id === id)?.name || 'Adubiaro Farms';
+  const inbound = ((db.inboundMessages || []) as InboundMessage[]).filter(m => !m.deletedAt && threadOf(db, m) === threadId);
+  const inboundIds = new Set(inbound.map(m => m.id));
+  const root = emails.find(e => e.id === threadId);
+  const items: ThreadItem[] = [];
+  if (root) items.push({ id: root.id, from: 'team', name: nameOf(root.senderId), text: root.body, at: root.sentAt, attachmentUrl: root.attachmentUrl, attachmentName: root.attachmentName });
+  inbound.forEach(m => items.push({ id: m.id, from: 'owner', name: m.fromName, text: m.text, at: m.receivedAt, source: m.source }));
+  emails
+    .filter(e => e.replyToInboundId && inboundIds.has(e.replyToInboundId))
+    .forEach(e => items.push({ id: e.id, from: 'team', name: nameOf(e.senderId), text: e.body, at: e.sentAt, deliveryStatus: e.deliveryStatus }));
+  items.sort((a, b) => a.at.localeCompare(b.at));
+  const first = inbound.slice().sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))[0];
+  return {
+    subject: root?.subject || (first?.subject || '').replace(/^re:\s*/i, '') || '(no subject)',
+    items,
+    ownerId: root?.recipientId || first?.userId || null
   };
 }
 
@@ -329,7 +383,8 @@ export function registerReplyRoutes(app: express.Express, ctx: RepliesContext) {
         original: original ? { id: original.id, subject: original.subject, sentAt: original.sentAt, body: String(original.body || '').slice(0, 1500) } : null,
         answers: emails
           .filter(e => e.replyToInboundId === m.id)
-          .map(e => ({ id: e.id, body: e.body, sentAt: e.sentAt, deliveryStatus: e.deliveryStatus }))
+          .map(e => ({ id: e.id, body: e.body, sentAt: e.sentAt, deliveryStatus: e.deliveryStatus })),
+        thread: buildThread(db, threadOf(db, m)).items
       };
     });
     const r = replySettings(ctx.getSettings());
@@ -461,5 +516,123 @@ export function registerReplyRoutes(app: express.Express, ctx: RepliesContext) {
       try { await client.logout(); } catch { /* closed */ }
       res.status(400).json({ error: friendlyImapError(err) });
     }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Farm owners: messages in the portal
+// ---------------------------------------------------------------------------
+
+/** Portal messages a farm owner can reply to: messages sent by the team, not system emails. */
+const CONVERSATION_CATEGORIES = new Set(['Broadcast Communication']);
+const MAX_OWNER_MESSAGES_PER_HOUR = 30;
+
+export function ownerThreads(db: any, user: User) {
+  const email = (user.email || '').toLowerCase();
+  const emails: SimulatedEmail[] = db.simulatedEmails || [];
+  const mine = (e: SimulatedEmail) => e.recipientId === user.id || (!!email && (e.to || '').toLowerCase() === email);
+  const ids = new Set<string>();
+  emails.filter(e => mine(e) && CONVERSATION_CATEGORIES.has(e.category)).forEach(e => ids.add(e.id));
+  ((db.inboundMessages || []) as InboundMessage[]).filter(m => !m.deletedAt && m.userId === user.id).forEach(m => ids.add(threadOf(db, m)));
+  return [...ids]
+    .map(id => {
+      const t = buildThread(db, id);
+      // Unread: messages from the team the owner has not opened
+      const unread = t.items.filter(i => i.from === 'team' && !emails.find(e => e.id === i.id)?.isRead).length;
+      const last = t.items[t.items.length - 1];
+      return { id, subject: t.subject, items: t.items, unread, lastAt: last?.at || '', lastText: (last?.text || '').slice(0, 160), lastFrom: last?.from || 'team' };
+    })
+    .filter(t => t.items.length > 0)
+    .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+}
+
+export function registerOwnerMessageRoutes(app: express.Express, ctx: RepliesContext) {
+  const ownerOnly = (req: express.Request, res: express.Response): User | null => {
+    const u = (req as any).user as User;
+    if (u.role !== UserRole.INVESTOR) {
+      res.status(403).json({ error: 'This is the farm owners’ inbox.' });
+      return null;
+    }
+    return u;
+  };
+  const tooMany = (db: any, u: User) =>
+    ((db.inboundMessages || []) as InboundMessage[]).filter(m => m.userId === u.id && m.source === 'portal' && Date.parse(m.receivedAt) > Date.now() - 3600000).length >= MAX_OWNER_MESSAGES_PER_HOUR;
+  const cleanBody = (b: any) => String(b || '').replace(/\r\n/g, '\n').trim();
+
+  const save = (db: any, u: User, thread: { id: string | null; subject: string; inReplyToEmailId?: string }, text: string): InboundMessage => {
+    const id = `in-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const m: InboundMessage = {
+      id,
+      userId: u.id,
+      fromEmail: (u.email || '').toLowerCase(),
+      fromName: u.name,
+      subject: thread.subject,
+      text,
+      fullText: text,
+      receivedAt: new Date().toISOString(),
+      messageId: `<portal-in.${id}@portal.local>`,
+      inReplyToEmailId: thread.inReplyToEmailId,
+      threadId: thread.id || id,
+      matchedBy: thread.id ? 'thread' : 'sender',
+      attachmentNames: [],
+      source: 'portal',
+      isRead: false
+    };
+    if (!db.inboundMessages) db.inboundMessages = [];
+    db.inboundMessages.unshift(m);
+    return m;
+  };
+
+  app.get('/api/my/messages', ctx.requireAuth, (req, res) => {
+    const u = ownerOnly(req, res);
+    if (!u) return;
+    const threads = ownerThreads(ctx.getDb(), u);
+    res.json({ threads, unread: threads.reduce((s, t) => s + t.unread, 0) });
+  });
+
+  app.post('/api/my/messages/:threadId/read', ctx.requireAuth, (req, res) => {
+    const u = ownerOnly(req, res);
+    if (!u) return;
+    const db = ctx.getDb();
+    const t = ownerThreads(db, u).find(x => x.id === req.params.threadId);
+    if (!t) return res.status(404).json({ error: 'Conversation not found.' });
+    const now = new Date().toISOString();
+    t.items.filter(i => i.from === 'team').forEach(i => {
+      const e = (db.simulatedEmails as SimulatedEmail[]).find(x => x.id === i.id);
+      if (e && !e.isRead) { e.isRead = true; e.readAt = now; }
+    });
+    ctx.saveDb();
+    res.json({ ok: true });
+  });
+
+  app.post('/api/my/messages/:threadId/reply', ctx.requireAuth, (req, res) => {
+    const u = ownerOnly(req, res);
+    if (!u) return;
+    const db = ctx.getDb();
+    const text = cleanBody(req.body?.body);
+    if (!text) return res.status(400).json({ error: 'Write a message first.' });
+    if (text.length > 5000) return res.status(400).json({ error: 'Please keep the message under 5,000 characters.' });
+    if (tooMany(db, u)) return res.status(429).json({ error: 'You have sent a lot of messages in the last hour. Please try again later.' });
+    const t = ownerThreads(db, u).find(x => x.id === req.params.threadId);
+    if (!t) return res.status(404).json({ error: 'Conversation not found.' });
+    const rootEmail = (db.simulatedEmails as SimulatedEmail[]).find(e => e.id === t.id);
+    const m = save(db, u, { id: t.id, subject: /^re:/i.test(t.subject) ? t.subject : `Re: ${t.subject}`, inReplyToEmailId: rootEmail?.id }, text);
+    ctx.saveDb();
+    res.json({ ok: true, id: m.id });
+  });
+
+  app.post('/api/my/messages', ctx.requireAuth, (req, res) => {
+    const u = ownerOnly(req, res);
+    if (!u) return;
+    const db = ctx.getDb();
+    const subject = String(req.body?.subject || '').trim().slice(0, 200);
+    const text = cleanBody(req.body?.body);
+    if (!subject) return res.status(400).json({ error: 'Add a subject.' });
+    if (!text) return res.status(400).json({ error: 'Write a message first.' });
+    if (text.length > 5000) return res.status(400).json({ error: 'Please keep the message under 5,000 characters.' });
+    if (tooMany(db, u)) return res.status(429).json({ error: 'You have sent a lot of messages in the last hour. Please try again later.' });
+    const m = save(db, u, { id: null, subject }, text);
+    ctx.saveDb();
+    res.json({ ok: true, threadId: m.threadId });
   });
 }

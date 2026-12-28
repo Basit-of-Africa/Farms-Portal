@@ -246,6 +246,8 @@ export interface InboundMessage {
   messageId: string;
   /** The portal email this answers (SimulatedEmail id), when known */
   inReplyToEmailId?: string;
+  /** Conversation this belongs to: the first portal email, or the first message of a conversation the owner started */
+  threadId?: string;
   /** How the reply was linked: email headers, sender + subject, or sender only */
   matchedBy: 'thread' | 'subject' | 'sender';
   /** Sent from an address other than the one on the account */

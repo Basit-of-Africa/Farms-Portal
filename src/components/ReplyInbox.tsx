@@ -31,6 +31,8 @@ interface Reply {
   answeredAt?: string;
   original: { id: string; subject: string; sentAt: string; body: string } | null;
   answers: Array<{ id: string; body: string; sentAt: string; deliveryStatus?: string }>;
+  source: 'email' | 'portal';
+  thread: Array<{ id: string; from: 'team' | 'owner'; name: string; text: string; at: string; source?: string; deliveryStatus?: string }>;
 }
 interface Mailbox { enabled: boolean; configured: boolean; lastCheckedAt: string | null; lastError: string | null }
 
@@ -138,8 +140,8 @@ export default function ReplyInbox({ token, isAdmin, onUnreadChange }: { token: 
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not send.');
-      if (data.deliveryStatus === 'failed') toast.error(`Saved, but the email failed: ${data.deliveryError || 'unknown error'}`);
-      else toast.success(data.deliveryStatus === 'simulated' ? 'Answer saved (email sending is in simulation mode).' : 'Answer sent by email.');
+      if (data.deliveryStatus === 'failed') toast.success('Answer sent. They will see it in their Messages; the email copy could not be delivered.');
+      else toast.success(data.deliveryStatus === 'delivered' ? 'Answer sent. They will see it in their Messages and by email.' : 'Answer sent. They will see it in their Messages.');
       setAnswer('');
       await load();
     } catch (err: any) {
@@ -158,7 +160,7 @@ export default function ReplyInbox({ token, isAdmin, onUnreadChange }: { token: 
             <p className="flex items-start gap-2 text-muted-foreground">
               <Settings className="h-4 w-4 mt-0.5 shrink-0" />
               <span>
-                Email replies are not being collected yet. {isAdmin ? 'Turn them on under System Settings → Email replies, using the mailbox your emails are sent from.' : 'Ask an admin to turn on Email replies in System Settings.'}
+                Farm owners' replies and new messages from their Messages page in the portal appear here.
               </span>
             </p>
           ) : mailbox.lastError ? (
@@ -245,19 +247,24 @@ export default function ReplyInbox({ token, isAdmin, onUnreadChange }: { token: 
                 </div>
               </div>
 
-              {selected.original ? (
-                <div className="rounded-xl border border-border bg-muted/40 p-3 text-sm">
-                  <p className="text-xs text-muted-foreground">
-                    In reply to <b className="text-foreground">{selected.original.subject}</b>, sent {when(selected.original.sentAt)}
-                    {selected.matchedBy === 'subject' && ' (matched by subject)'}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground line-clamp-3 whitespace-pre-wrap">{selected.original.body}</p>
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">A new message from this farm owner (not a reply to a portal email).</p>
-              )}
+              <p className="text-xs text-muted-foreground">
+                {selected.source === 'portal' ? 'Sent in the portal.' : 'Sent by email.'}
+                {selected.original ? ` In reply to “${selected.original.subject}”, sent ${when(selected.original.sentAt)}${selected.matchedBy === 'subject' ? ' (matched by subject)' : ''}.` : ' A new conversation started by this farm owner.'}
+              </p>
 
-              <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{showFull ? selected.fullText : selected.text}</div>
+              <div className="flex flex-col gap-2">
+                {selected.thread.map(i => (
+                  <div
+                    key={i.id}
+                    className={`max-w-[90%] rounded-2xl p-3 text-sm ${i.from === 'team' ? 'self-end bg-accent' : 'self-start bg-muted'} ${i.id === selected.id ? 'ring-2 ring-primary/40' : ''}`}
+                  >
+                    <p className="text-xs text-muted-foreground mb-1">
+                      {i.from === 'team' ? `${i.name} (team)` : i.name} · {when(i.at)}{i.deliveryStatus === 'failed' ? ' · email copy not delivered' : ''}
+                    </p>
+                    <p className="whitespace-pre-wrap break-words">{i.id === selected.id && showFull ? selected.fullText : i.text}</p>
+                  </div>
+                ))}
+              </div>
               {selected.fullText && selected.fullText.trim() !== selected.text.trim() && (
                 <button type="button" onClick={() => setShowFull(v => !v)} className="self-start text-xs font-semibold text-primary hover:underline cursor-pointer">
                   {showFull ? 'Hide the quoted email' : 'Show the full email, including quoted text'}
@@ -270,17 +277,6 @@ export default function ReplyInbox({ token, isAdmin, onUnreadChange }: { token: 
                 </p>
               )}
 
-              {selected.answers.length > 0 && (
-                <div className="flex flex-col gap-2 border-t border-border pt-3">
-                  {selected.answers.map(a => (
-                    <div key={a.id} className="rounded-xl bg-accent p-3 text-sm">
-                      <p className="text-xs text-muted-foreground flex items-center gap-1"><MailOpen className="h-3 w-3" /> Your answer · {when(a.sentAt)}{a.deliveryStatus === 'failed' ? ' · not delivered' : ''}</p>
-                      <p className="mt-1 whitespace-pre-wrap">{a.body}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
               <form onSubmit={sendAnswer} className="flex flex-col gap-2 border-t border-border pt-3 mt-auto">
                 <label htmlFor="reply-answer" className="text-sm font-semibold">Answer {selected.ownerName}</label>
                 <textarea
@@ -289,7 +285,7 @@ export default function ReplyInbox({ token, isAdmin, onUnreadChange }: { token: 
                   onChange={e => setAnswer(e.target.value)}
                   rows={4}
                   maxLength={20000}
-                  placeholder="Write your answer. It is emailed to them and kept here."
+                  placeholder="Write your answer. They see it in their Messages in the portal (and by email when email sending works)."
                   className="w-full rounded-xl border border-border bg-background p-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 />
                 <Button type="submit" className="self-end" disabled={sending || !answer.trim()}>
