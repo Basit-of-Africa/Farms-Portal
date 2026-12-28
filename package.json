@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "tsx --import ./server/instrument.ts server.ts",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.js",
@@ -22,6 +22,8 @@
     "@radix-ui/react-label": "^2.1.17",
     "@radix-ui/react-slot": "^1.5.0",
     "@radix-ui/react-tabs": "^1.2.1",
+    "@sentry/node": "^11.29.0",
+    "@sentry/react": "^11.29.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-table": "^8.21.3",
     "@untitledui/icons": "^0.0.23",
@@ -54,6 +56,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@sentry/vite-plugin": "^11.29.0",
     "@types/express": "^4.17.21",
     "@types/mailparser": "^3.9.0",
     "@types/multer": "^2.1.0",

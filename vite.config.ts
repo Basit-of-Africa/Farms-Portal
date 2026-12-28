@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+// Tag browser errors with the deploy they came from (Render sets RENDER_GIT_COMMIT at build time)
+process.env.VITE_SENTRY_RELEASE ||= process.env.SENTRY_RELEASE || process.env.RENDER_GIT_COMMIT || '';
+
 export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],

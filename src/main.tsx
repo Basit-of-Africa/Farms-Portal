@@ -1,12 +1,19 @@
+import './instrument'; // Sentry, first so it sees every error
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
+import * as Sentry from '@sentry/react';
 import App from './App.tsx';
 import { Toaster } from './components/ui/sonner';
 import { ConfirmProvider } from './components/ui/confirm';
 import { BrandingProvider } from './lib/branding';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById('root')!, {
+  // Report React rendering errors to Sentry
+  onUncaughtError: Sentry.reactErrorHandler(),
+  onCaughtError: Sentry.reactErrorHandler(),
+  onRecoverableError: Sentry.reactErrorHandler(),
+}).render(
   <StrictMode>
     <BrandingProvider>
       <ConfirmProvider>
