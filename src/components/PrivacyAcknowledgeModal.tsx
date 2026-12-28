@@ -59,7 +59,7 @@ export default function PrivacyAcknowledgeModal({ token, notice, isUpdate, onAck
       >
         <DialogHeader className="p-6 pb-4 border-b border-border">
           <div className="flex items-center gap-3">
-            <ShieldCheck className="h-6 w-6 text-primary" aria-hidden="true" />
+            <ShieldCheck className="h-6 w-6 text-brand-secondary" aria-hidden="true" />
             <DialogTitle id="privacy-ack-title">{isUpdate ? 'Our privacy notice has changed' : 'How we use your personal data'}</DialogTitle>
           </div>
           <DialogDescription>Please read this notice before continuing to the portal.</DialogDescription>

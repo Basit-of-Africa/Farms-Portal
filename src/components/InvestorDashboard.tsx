@@ -1,28 +1,26 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import React, { useEffect, useMemo, useState } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
-import { Sprout, MapPin, Wallet, Ruler, TrendingUp, Clock, ChevronRight, HelpCircle, FileText } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { User as UserType, Farm } from '../types';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
-import { Button } from './ui/button';
-import { DataTable } from './ui/data-table';
 import { FormError } from './ui/form';
 import { formatNaira, plotLabel } from '../lib/utils';
+import { PageTitle, shortDate, todayLabel } from './ui/summary';
+import { Badge, BadgeWithDot } from '@/components/base/badges/badges';
+import { Card, EmptyNote, MetricCard, PayoutsChart, SplitBar, compactNaira, percent, type MonthPoint } from './dashboard/kit';
 
 interface InvestorDashboardProps {
   user: UserType;
   token: string;
   onSelectFarm: (farmId: string) => void;
+  onOpenPayouts?: () => void;
   refreshSignal: number;
 }
 
 interface Holding {
+  id?: string;
   farmId?: string;
   farmName?: string;
+  farmLocation?: string;
+  farmState?: string;
   plotNumber?: string;
   cropType?: string;
   investmentAmount?: number;
@@ -30,6 +28,29 @@ interface Holding {
   sizeUnit?: string;
   contractRef?: string;
   startDate?: string;
+  paidReturns?: number;
+}
+
+interface PayoutGroup {
+  period: string;
+  year: number;
+  amount: number;
+  date: string;
+  status: string;
+  farmCount: number;
+}
+
+interface FarmUpdateSummary {
+  id: string;
+  farmId: string;
+  farmName: string;
+  title: string;
+  body: string;
+  updateType: string;
+  postedByName: string;
+  createdAt: string;
+  photo?: string | null;
+  commentCount?: number;
 }
 
 const unitLabel = (n: number, unit: string) => `${Number(n.toFixed(2))} ${unit}${n === 1 ? '' : 's'}`;
@@ -45,26 +66,33 @@ function landSummary(holdings: Holding[]): string {
   return [...totals.entries()].map(([unit, n]) => unitLabel(n, unit)).join(' · ');
 }
 
-function Stat({ icon: Icon, label, value, note, tone = 'primary' }: { icon: any; label: string; value: React.ReactNode; note?: React.ReactNode; tone?: 'primary' | 'gold' | 'success' }) {
-  const toneClass = tone === 'gold' ? 'bg-gold/10 text-gold' : tone === 'success' ? 'bg-success/10 text-success' : 'bg-primary/10 text-primary';
-  return (
-    <Card className="p-5 flex items-center gap-4">
-      <div className={`p-3 rounded-2xl ${toneClass}`}>
-        <Icon className="h-6 w-6" aria-hidden="true" />
-      </div>
-      <div className="min-w-0">
-        <div className="text-sm text-muted-foreground">{label}</div>
-        <div className="text-xl font-bold text-foreground mt-0.5 break-words">{value}</div>
-        {note && <div className="text-xs text-muted-foreground mt-0.5">{note}</div>}
-      </div>
-    </Card>
-  );
-}
+const STATUS_BADGES: Record<string, { label: string; color: 'success' | 'warning' | 'error' }> = {
+  paid: { label: 'Paid', color: 'success' },
+  pending: { label: 'Pending', color: 'warning' },
+  partial: { label: 'Part paid', color: 'warning' },
+  overdue: { label: 'Overdue', color: 'error' }
+};
 
-export default function InvestorDashboard({ user, token, onSelectFarm, refreshSignal }: InvestorDashboardProps) {
+const holdingName = (h: Holding) => `${h.farmName}${plotLabel(h.plotNumber) !== '—' ? ` · ${h.plotNumber}` : ''}`;
+const secondaryBtn = 'inline-flex h-9 items-center rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover cursor-pointer';
+const linkBtn = 'text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover cursor-pointer';
+
+const periodLabel = (p: PayoutGroup) => {
+  const period = String(p.period).toLowerCase();
+  if (period === 'annual') return `${p.year} annual`;
+  if (period === 'to date') return 'Paid before joining the portal';
+  return `${p.period} ${p.year}`;
+};
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export default function InvestorDashboard({ token, onSelectFarm, onOpenPayouts, refreshSignal }: InvestorDashboardProps) {
   const [farms, setFarms] = useState<Farm[]>([]);
   const [holdings, setHoldings] = useState<Holding[]>([]);
-  const [summary, setSummary] = useState<{ totalCapital: number; totalPaidReturns: number; totalPendingReturns: number } | null>(null);
+  const [payouts, setPayouts] = useState<PayoutGroup[]>([]);
+  const [nextPayout, setNextPayout] = useState<PayoutGroup | null>(null);
+  const [updates, setUpdates] = useState<FarmUpdateSummary[]>([]);
+  const [summary, setSummary] = useState<{ totalCapital: number; totalPaidReturns: number } | null>(null);
+  const [analytics, setAnalytics] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,7 +106,11 @@ export default function InvestorDashboard({ user, token, onSelectFarm, refreshSi
         const data = await res.json();
         setFarms(data.farms || []);
         setHoldings(data.holdings || []);
+        setPayouts(data.payouts || []);
+        setNextPayout(data.nextPayout || null);
+        setUpdates(data.recentUpdates || []);
         setSummary(data.summary || null);
+        setAnalytics(data.analytics || null);
       } catch (err: any) {
         setError(err.message);
       } finally {
@@ -87,123 +119,213 @@ export default function InvestorDashboard({ user, token, onSelectFarm, refreshSi
     })();
   }, [token, refreshSignal]);
 
-  const totalInvested = summary?.totalCapital ?? holdings.reduce((s, h) => s + (Number(h.investmentAmount) || 0), 0);
-  const firstName = user.name.replace(/^(mr|mrs|ms|miss|dr|prof|engr|alh)\.?\s+/i, '').split(' ')[0];
-
-  const columns = useMemo<ColumnDef<Holding>[]>(
-    () => [
-      { accessorKey: 'farmName', header: 'Estate', cell: ({ getValue }) => <span className="font-semibold">{(getValue() as string) || '—'}</span> },
-      { accessorKey: 'plotNumber', header: 'Farm no.', cell: ({ getValue }) => <span className="font-mono text-xs whitespace-nowrap">{plotLabel(getValue() as string)}</span> },
-      { accessorKey: 'cropType', header: 'Crop' },
-      {
-        id: 'size',
-        header: 'Size of farm',
-        accessorFn: h => Number(h.sizeHectares) || 0,
-        cell: ({ row }) => <span className="whitespace-nowrap">{unitLabel(Number(row.original.sizeHectares) || 0, row.original.sizeUnit || 'acre')}</span>
-      },
-      {
-        accessorKey: 'investmentAmount',
-        header: 'Invested',
-        cell: ({ getValue }) => <span className="font-semibold whitespace-nowrap">{formatNaira(getValue() as number)}</span>
-      },
-      {
-        accessorKey: 'startDate',
-        header: 'Since',
-        cell: ({ getValue }) => <span className="whitespace-nowrap">{getValue() ? new Date(getValue() as string).toLocaleDateString() : '—'}</span>
-      },
-      { accessorKey: 'contractRef', header: 'Contract', cell: ({ getValue }) => <span className="font-mono text-xs text-muted-foreground whitespace-nowrap">{(getValue() as string) || '—'}</span> }
-    ],
-    []
-  );
-
   if (loading) {
     return (
-      <div className="flex items-center justify-center p-12 min-h-[400px]" role="status" aria-label="Loading your portfolio">
-        <div className="animate-spin rounded-full h-10 w-10 border-4 border-primary border-t-transparent" />
+      <div className="flex min-h-[400px] items-center justify-center p-12" role="status" aria-label="Loading your portfolio">
+        <Loader2 className="h-8 w-8 animate-spin text-fg-quaternary" />
       </div>
     );
   }
 
+  const totalInvested = summary?.totalCapital ?? holdings.reduce((s, h) => s + (Number(h.investmentAmount) || 0), 0);
+  const earliestStart = holdings.map(h => h.startDate).filter(Boolean).sort()[0];
+  const sinceLabel = earliestStart
+    ? `since ${new Date(earliestStart).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`
+    : '';
+  // Start the chart at the first month with a payout (keeping at least 6 months), so it isn't mostly empty
+  const fullSeries: MonthPoint[] = analytics?.series || [];
+  const firstActive = fullSeries.findIndex(p => p.paid || p.scheduled);
+  const series = firstActive > 0 ? fullSeries.slice(Math.min(firstActive, Math.max(0, fullSeries.length - 6))) : fullSeries;
+  const today = new Date().toISOString().slice(0, 10);
+  const statusOf = (p: PayoutGroup) => (p.status !== 'paid' && p.date && p.date < today ? 'overdue' : p.status);
+  const schedule = [
+    ...payouts.filter(p => statusOf(p) !== 'paid').sort((a, b) => (a.date || '').localeCompare(b.date || '')),
+    ...payouts.filter(p => statusOf(p) === 'paid').sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+  ].slice(0, 5);
+  const toCome = payouts.filter(p => statusOf(p) !== 'paid');
+  const thisMonth = analytics?.thisMonth || new Date().toISOString().slice(0, 7);
+  const returnsPaid = analytics?.returnsPaid ?? summary?.totalPaidReturns ?? 0;
+  const overdueNext = !!nextPayout && statusOf(nextPayout) === 'overdue';
+
   return (
-    <div id="investor-dashboard-container" className="flex flex-col gap-8">
+    <div id="investor-dashboard-container" className="flex flex-col gap-6">
+      <PageTitle title="Overview" subtitle={todayLabel()} />
       <FormError message={error} />
 
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F291E] via-[#1B4332] to-[#2D6A4F] p-8 md:p-10 text-white shadow-premium">
-        <Sprout className="pointer-events-none absolute -right-10 -bottom-10 h-72 w-72 opacity-[0.06]" aria-hidden="true" />
-        <div className="relative max-w-2xl">
-          <h1 className="font-bold text-2xl md:text-3xl">Welcome back, {firstName}</h1>
-          <p className="mt-2 text-base text-white/80">
-            Here is an overview of your farm investments: your plots, what you have invested and the returns paid to you.
-          </p>
-          <Button
-            variant="outline"
-            className="mt-5 border-white/20 bg-white/10 text-white hover:bg-white/20"
-            onClick={() => window.dispatchEvent(new CustomEvent('start-onboarding-tour'))}
-          >
-            <HelpCircle /> Show me around
-          </Button>
-        </div>
-      </section>
-
-      <section id="investor-stats-grid" aria-label="Portfolio summary" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Stat icon={Wallet} label="Total invested" value={formatNaira(totalInvested)} />
-        <Stat icon={Sprout} label="Your farms" value={holdings.length} note={`in ${farms.length} ${farms.length === 1 ? 'estate' : 'estates'}`} tone="gold" />
-        <Stat icon={Ruler} label="Land held" value={landSummary(holdings)} />
-        <Stat
-          icon={TrendingUp}
-          label="Returns paid to you"
-          value={formatNaira(summary?.totalPaidReturns ?? 0)}
-          note={summary?.totalPendingReturns ? <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {formatNaira(summary.totalPendingReturns)} pending</span> : undefined}
-          tone="success"
+      <div id="investor-stats-grid" aria-label="Portfolio summary" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <MetricCard
+          label="Total invested"
+          value={compactNaira(totalInvested)}
+          footnote={`${plural(holdings.length, 'farm')} in ${plural(farms.length, 'estate')}${sinceLabel ? `, ${sinceLabel}` : ''}`}
         />
-      </section>
+        <MetricCard
+          label="Returns paid to you"
+          value={compactNaira(returnsPaid)}
+          trend={analytics?.returnsTrend}
+          trendLabel="vs previous 90 days"
+          footnote={totalInvested > 0 ? `${percent(returnsPaid / totalInvested)} of what you invested` : undefined}
+        />
+        <MetricCard
+          label="Next payout"
+          value={nextPayout ? compactNaira(nextPayout.amount) : '—'}
+          tone={overdueNext ? 'error' : undefined}
+          footnote={nextPayout ? `${overdueNext ? 'Was due' : 'Due'} ${shortDate(nextPayout.date)} · ${periodLabel(nextPayout)}` : 'None scheduled yet'}
+        />
+        <MetricCard
+          label="12-month return"
+          value={totalInvested > 0 ? percent(analytics?.trailingYield ?? 0) : '—'}
+          footnote={`Land held: ${landSummary(holdings)}`}
+        />
+      </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        <section id="investor-farms-list" className="xl:col-span-5 flex flex-col gap-4" aria-labelledby="farms-heading">
-          <h2 id="farms-heading" className="font-bold text-lg text-foreground">Your estates</h2>
-          {farms.length === 0 ? (
-            <Card className="p-8 text-center text-sm text-muted-foreground">You don't own a farm in any estate yet. Your farms will appear here once they are allocated to you.</Card>
-          ) : (
-            farms.map(farm => (
-              <button
-                key={farm.id}
-                onClick={() => onSelectFarm(farm.id)}
-                className="group text-left rounded-2xl border border-border bg-card shadow-sm overflow-hidden transition hover:shadow-premium-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-              >
-                <div className="relative h-32 bg-muted overflow-hidden">
-                  <img src={farm.coverImage || '/farm-placeholder.svg'} alt="" className="w-full h-full object-cover transition duration-700 group-hover:scale-105" />
-                </div>
-                <div className="p-5">
-                  <h3 className="font-bold text-base text-foreground">{farm.name}</h3>
-                  <p className="flex items-center gap-1.5 text-sm text-muted-foreground mt-1">
-                    <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" /> {farm.location}, {farm.state}
-                  </p>
-                  <p className="text-sm mt-3">
-                    {farm.myPlotsCount ?? 1} {(farm.myPlotsCount ?? 1) === 1 ? 'farm' : 'farms'} · {formatNaira(farm.myTotalInvested ?? 0)} invested
-                  </p>
-                  <span className="mt-4 flex items-center justify-between border-t border-border pt-3 text-sm font-semibold text-primary">
-                    See estate updates and documents
-                    <ChevronRight className="h-4 w-4 transition group-hover:translate-x-1" aria-hidden="true" />
-                  </span>
-                </div>
-              </button>
-            ))
-          )}
-        </section>
-
-        <section id="investor-plots-table" className="xl:col-span-7 flex flex-col gap-4" aria-labelledby="plots-heading">
-          <h2 id="plots-heading" className="font-bold text-lg text-foreground">Your farms</h2>
-          <DataTable columns={columns} data={holdings} hideSearch={holdings.length < 8} searchPlaceholder="Search your farms…" emptyMessage="No farms yet." />
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-sm"><FileText className="h-4 w-4" /> Your documents</CardTitle>
-              <CardDescription>
-                Contracts, certificates of ownership and survey plans are in each farm's document section. Open a farm to see them.
-              </CardDescription>
-            </CardHeader>
-            <CardContent />
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+        <div className="order-2 flex min-w-0 flex-1 flex-col gap-6 xl:order-none">
+          <Card
+            title="Your payouts"
+            subtitle="Paid to you each month, and what is still to come"
+            action={onOpenPayouts && <button onClick={onOpenPayouts} className={secondaryBtn}>All payouts</button>}
+          >
+            {series.some(p => p.paid || p.scheduled) ? (
+              <PayoutsChart series={series} thisMonth={thisMonth} />
+            ) : (
+              <EmptyNote>No payouts yet. They will appear here once your first one is scheduled.</EmptyNote>
+            )}
           </Card>
-        </section>
+
+          <Card id="investor-plots-table" title="Your farms" subtitle={plural(holdings.length, 'farm')} bodyClassName="p-0 md:p-0">
+            {holdings.length === 0 ? (
+              <EmptyNote>Your farms will appear here once they are allocated to you.</EmptyNote>
+            ) : (
+              <>
+                <ul className="divide-y divide-secondary md:hidden">
+                  {holdings.map((h, i) => (
+                    <li key={h.id || i}>
+                      <button onClick={() => h.farmId && onSelectFarm(h.farmId)} className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left hover:bg-primary_hover cursor-pointer">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-primary">{holdingName(h)}</p>
+                          <p className="text-sm text-tertiary">{[h.cropType, unitLabel(Number(h.sizeHectares) || 0, h.sizeUnit || 'acre')].filter(Boolean).join(' · ')}</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-sm font-semibold text-primary tabular-nums">{formatNaira(h.investmentAmount)}</p>
+                          <p className="text-xs text-tertiary tabular-nums">{formatNaira(h.paidReturns)} returned</p>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="hidden relative overflow-x-auto md:block">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-secondary bg-secondary text-xs text-tertiary">
+                        <th scope="col" className="px-6 py-3 text-left font-medium">Farm</th>
+                        <th scope="col" className="px-4 py-3 text-left font-medium">Size</th>
+                        <th scope="col" className="px-4 py-3 text-right font-medium">Invested</th>
+                        <th scope="col" className="px-4 py-3 text-right font-medium">Returned</th>
+                        <th scope="col" className="px-6 py-3 text-right font-medium">Return</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-secondary">
+                      {holdings.map((h, i) => {
+                        const invested = Number(h.investmentAmount) || 0;
+                        const paid = Number(h.paidReturns) || 0;
+                        return (
+                          <tr key={h.id || i} className="hover:bg-primary_hover">
+                            <th scope="row" className="px-6 py-4 text-left font-normal">
+                              <button onClick={() => h.farmId && onSelectFarm(h.farmId)} className="text-left cursor-pointer">
+                                <span className="block font-medium text-primary hover:underline">{holdingName(h)}</span>
+                                <span className="block text-tertiary">{[h.cropType, h.contractRef].filter(Boolean).join(' · ')}</span>
+                              </button>
+                            </th>
+                            <td className="px-4 py-4 text-tertiary whitespace-nowrap">{unitLabel(Number(h.sizeHectares) || 0, h.sizeUnit || 'acre')}</td>
+                            <td className="px-4 py-4 text-right font-medium text-primary tabular-nums whitespace-nowrap">{formatNaira(invested)}</td>
+                            <td className="px-4 py-4 text-right text-primary tabular-nums whitespace-nowrap">{formatNaira(paid)}</td>
+                            <td className="px-6 py-4 text-right tabular-nums">
+                              <Badge type="color" size="sm" color={paid > 0 ? 'success' : 'gray'}>{invested > 0 ? percent(paid / invested) : '—'}</Badge>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </Card>
+
+          <Card title="Latest from your farms" subtitle="Posted by the farm managers" bodyClassName="p-0 md:p-0">
+            {updates.length === 0 ? (
+              <EmptyNote>No updates yet. Your farm manager's posts will appear here.</EmptyNote>
+            ) : (
+              <ul className="divide-y divide-secondary">
+                {updates.map(u => (
+                  <li key={u.id}>
+                    <button onClick={() => onSelectFarm(u.farmId)} className="flex w-full items-start gap-4 px-4 py-4 text-left hover:bg-primary_hover cursor-pointer md:px-6">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm text-tertiary">{u.farmName} · {shortDate(u.createdAt)}</p>
+                        <p className="mt-0.5 font-semibold text-primary">{u.title}</p>
+                        <p className="mt-0.5 line-clamp-2 text-sm text-secondary">{u.body}</p>
+                        {!!u.commentCount && <p className="mt-1 text-xs text-tertiary">{plural(u.commentCount, 'comment')}</p>}
+                      </div>
+                      {u.photo && <img src={u.photo} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-16 shrink-0 rounded-lg object-cover ring-1 ring-secondary md:size-20" />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        <div className="order-1 flex w-full min-w-0 flex-col gap-6 xl:order-none xl:w-[380px] xl:shrink-0">
+          <Card
+            title="Payout schedule"
+            subtitle={toCome.length ? `${plural(toCome.length, 'payout')} still to come` : 'Nothing still to pay'}
+            bodyClassName="p-0 md:p-0"
+            action={onOpenPayouts && <button onClick={onOpenPayouts} className={linkBtn}>See all</button>}
+          >
+            {schedule.length === 0 ? (
+              <EmptyNote>No payouts yet.</EmptyNote>
+            ) : (
+              <ul className="divide-y divide-secondary">
+                {schedule.map(p => {
+                  const st = statusOf(p);
+                  const status = STATUS_BADGES[st] || STATUS_BADGES.pending;
+                  return (
+                    <li key={`${p.year}-${p.period}`} className="flex items-center justify-between gap-3 px-4 py-3.5 md:px-6">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-primary">{periodLabel(p)}</p>
+                        <p className="text-sm text-tertiary">{st === 'paid' ? 'Paid' : st === 'overdue' ? 'Was due' : 'Due'} {shortDate(p.date)} · {plural(p.farmCount, 'farm')}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span className="text-sm font-semibold text-primary tabular-nums">{formatNaira(p.amount)}</span>
+                        <BadgeWithDot type="modern" size="sm" color={status.color}>{status.label}</BadgeWithDot>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
+          <Card id="investor-farms-list" title="Your estates" subtitle="Where your money is invested">
+            {farms.length === 0 ? (
+              <EmptyNote>You don't own a farm yet.</EmptyNote>
+            ) : (
+              <SplitBar
+                items={farms.map(farm => {
+                  const invested = Number(farm.myTotalInvested) || 0;
+                  const paid = Number(farm.myPaidReturns) || 0;
+                  return {
+                    id: farm.id,
+                    label: farm.name,
+                    value: invested,
+                    detail: `${plural(farm.myPlotsCount ?? 1, 'farm')} · ${compactNaira(paid)} returned${invested > 0 ? ` (${percent(paid / invested)})` : ''}`
+                  };
+                })}
+                onSelect={onSelectFarm}
+              />
+            )}
+          </Card>
+        </div>
       </div>
     </div>
   );

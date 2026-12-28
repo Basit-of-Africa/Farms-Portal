@@ -88,7 +88,9 @@ export function HoldingDialog({ token, open, onClose, onSaved, holding, investor
     });
     fetch('/api/farms', { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.json())
-      .then(d => setFarms((Array.isArray(d) ? d : d.farms || []).map((f: any) => ({ id: f.id, name: f.name })).sort((a: any, b: any) => a.name.localeCompare(b.name))))
+      .then(d => {
+        setFarms((Array.isArray(d) ? d : d.farms || []).map((f: any) => ({ id: f.id, name: f.name })).sort((a: any, b: any) => a.name.localeCompare(b.name)));
+      })
       .catch(() => {});
     if (!investorId) {
       fetch('/api/admin/users', { headers: { Authorization: `Bearer ${token}` } })
@@ -97,6 +99,12 @@ export function HoldingDialog({ token, open, onClose, onSaved, holding, investor
         .catch(() => {});
     }
   }, [open, holding?.id]);
+
+  // The estate list loads after the form is reset, so pick the preset estate once its option exists
+  useEffect(() => {
+    const preset = holding?.farmId || farmId;
+    if (open && preset && farms.some(f => f.id === preset)) form.setValue('farmId', preset, { shouldDirty: false });
+  }, [farms, open]);
 
   const submit = async (values: HoldingInput) => {
     setServerError(null);
@@ -118,7 +126,7 @@ export function HoldingDialog({ token, open, onClose, onSaved, holding, investor
         <DialogHeader>
           <DialogTitle>{editing ? 'Edit farm' : 'Add farm'}</DialogTitle>
           <DialogDescription>
-            {investorName ? `${investorName}'s ` : ''}ownership of a plot on a farm. Changes show straight away on the investor's dashboard and on the farm.
+            {investorName ? `A farm owned by ${investorName}.` : 'A farm owned by one of your investors.'} Changes show straight away on their dashboard and on the estate.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-4 overflow-y-auto min-h-0 -mx-1 px-1" noValidate>

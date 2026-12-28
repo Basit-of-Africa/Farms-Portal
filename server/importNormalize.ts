@@ -33,11 +33,11 @@ export interface NormalizedImportRow {
   sizeUnit: SizeUnit;
   cropType: string;
   investmentAmount: number;
-  /** Total returns already paid to this owner for this farm (₦), 0 if none */
-  roiPaid: number;
   ownershipPercentage: number;
   contractRef?: string;
   startDate?: string;
+  /** Returns already paid to the investor before the import, in naira (0 if none) */
+  roiPaid: number;
   /** Skip this row (exact duplicate and skipping was requested) */
   skip: boolean;
   warnings: string[];
@@ -72,7 +72,8 @@ export function canonicalKey(key: string): string {
 type Field =
   | 'username' | 'name' | 'email' | 'phone' | 'password' | 'farmId' | 'farmName' | 'farmLocation' | 'farmState'
   | 'farmDescription' | 'farmDateEstablished' | 'plotNumber' | 'sizeText' | 'sizeValue' | 'sizeAcres' | 'sizeHectaresOnly'
-  | 'sizePlots' | 'sizeUnit' | 'cropType' | 'investmentAmount' | 'ownershipPercentage' | 'contractRef' | 'startDate' | 'roiPaid';
+  | 'sizePlots' | 'sizeUnit' | 'cropType' | 'investmentAmount' | 'ownershipPercentage' | 'contractRef' | 'startDate' | 'roiPaid'
+  | 'roiPaidPercent';
 
 const ALIASES: Record<string, Field> = {};
 const alias = (field: Field, ...keys: string[]) => keys.forEach(k => (ALIASES[k] = field));
@@ -98,8 +99,19 @@ alias('cropType', 'croptype', 'crop', 'cultivar');
 alias('investmentAmount', 'investmentamount', 'amountinvested', 'investedamount', 'investment', 'amount', 'capital', 'totalinvested', 'amountpaid', 'totalamount', 'investmentvalue');
 alias('ownershipPercentage', 'ownershippercentage', 'ownership', 'share', 'ownershippercent');
 alias('contractRef', 'contractref', 'contract', 'reference', 'contractno', 'contractnumber');
-alias('startDate', 'startdate', 'date', 'paymentdate', 'dateofpayment', 'investmentdate', 'datepaid', 'datepurchased');
-alias('roiPaid', 'totalroipaid', 'roipaid', 'roi', 'returnspaid', 'totalreturns');
+alias('startDate', 'startdate', 'date', 'paymentdate', 'dateofpayment', 'investmentdate', 'datepaid', 'datepurchased',
+  'effectivedate', 'dateeffective', 'effectivefrom', 'commencementdate', 'datestarted', 'purchasedate');
+alias('roiPaid', 'totalroipaid', 'roipaid', 'roi', 'returnspaid', 'totalreturns', 'roipaidtodate', 'totalroipaidtodate',
+  'returnspaidtodate', 'returnpaid', 'returns', 'totalroi', 'roiamount', 'roiamountpaid', 'roireceived', 'returnsreceived',
+  'profitpaid', 'dividendpaid', 'dividendspaid', 'payoutspaid', 'totalpayouts', 'amountreturned');
+alias('roiPaidPercent', 'roipercent', 'roipercentage', 'roipaidpercent', 'roipaidpercentage', 'returnspercent', 'returnpercentage');
+
+/** Headers not in the list above that still clearly mean "returns paid" (e.g. "ROI paid so far (₦)"). */
+function looseRoiField(rawKey: string, key: string): Field | null {
+  const looksLikeRoi = key.startsWith('roi') || key.startsWith('totalroi') || /returns?(paid|received)/.test(key) || /dividends?paid/.test(key);
+  if (!looksLikeRoi) return null;
+  return /%|percent/i.test(rawKey) ? 'roiPaidPercent' : 'roiPaid';
+}
 
 function mapRow(raw: Record<string, unknown>): { values: Partial<Record<Field, string>>; unknown: string[] } {
   const values: Partial<Record<Field, string>> = {};
@@ -107,7 +119,9 @@ function mapRow(raw: Record<string, unknown>): { values: Partial<Record<Field, s
   for (const [key, val] of Object.entries(raw || {})) {
     if (val === undefined || val === null) continue;
     const text = String(val).trim();
-    const field = ALIASES[canonicalKey(key)];
+    let field = ALIASES[canonicalKey(key)] || looseRoiField(key, canonicalKey(key));
+    // "ROI paid (%)" is a percentage even though it matches the naira alias
+    if (field === 'roiPaid' && /%|percent/i.test(key)) field = 'roiPaidPercent';
     if (!field) {
       if (text) unknown.push(key);
       continue;
@@ -167,7 +181,8 @@ export function parseAmount(text: string): number | null {
  * (common when Excel stores phone numbers as numbers).
  */
 export function normalizePhone(text: string): { phone: string; assumedNigerian: boolean; unrecognised: boolean } {
-  const raw = String(text).trim();
+  // Spreadsheets that store phone numbers as numbers can export them as "8086068464.0"
+  const raw = String(text).trim().replace(/^(\d{7,15})\.0+$/, '$1');
   if (!raw) return { phone: '', assumedNigerian: false, unrecognised: false };
   const hasPlus = raw.startsWith('+') || raw.startsWith('00');
   const digits = raw.replace(/\D/g, '').replace(/^00/, '');
@@ -296,7 +311,6 @@ export function normalizeImportRows(rawRows: Array<Record<string, unknown>>, ctx
   let missingAmounts = 0;
   let inferredCrops = 0;
   let defaultedCrops = 0;
-  let roiColumnRows = 0;
   const unknownColumns = new Set<string>();
 
   const rows: NormalizedImportRow[] = rawRows.map((raw, i) => {
@@ -436,13 +450,27 @@ export function normalizeImportRows(rawRows: Array<Record<string, unknown>>, ctx
       }
     }
 
+    // --- Returns already paid (naira, or a percentage of the amount invested)
     let roiPaid = 0;
-    if (v.roiPaid) {
-      const amt = parseAmount(v.roiPaid);
-      if (amt === null || amt < 0) warnings.push(`Total ROI paid "${v.roiPaid}" could not be read; it was left out.`);
-      else if (amt > 0) {
-        roiPaid = amt;
-        roiColumnRows++;
+    const roiText = v.roiPaid || v.roiPaidPercent;
+    if (roiText) {
+      const isPercent = Boolean(v.roiPaidPercent && !v.roiPaid) || /%/.test(roiText);
+      if (isPercent) {
+        const pct = parseFloat(roiText.replace(/[^0-9.]/g, ''));
+        if (!Number.isFinite(pct) || pct < 0) warnings.push(`ROI paid "${roiText}" could not be read; it was left out.`);
+        else if (investmentAmount <= 0) warnings.push(`ROI paid "${roiText}" is a percentage, but there is no amount invested to work it out from; it was left out.`);
+        else {
+          roiPaid = Math.round(investmentAmount * pct) / 100;
+          warnings.push(`ROI paid "${roiText}" was read as ₦${roiPaid.toLocaleString('en-NG')} (${pct}% of the amount invested).`);
+        }
+      } else {
+        const amt = parseAmount(roiText);
+        if (amt === null || amt < 0) warnings.push(`ROI paid "${roiText}" could not be read; it was left out.`);
+        else roiPaid = amt;
+      }
+      if (roiPaid > 0 && !farmName && !v.farmId) {
+        warnings.push('ROI paid needs a farm on the same row; it was left out.');
+        roiPaid = 0;
       }
     }
 
@@ -466,10 +494,10 @@ export function normalizeImportRows(rawRows: Array<Record<string, unknown>>, ctx
       sizeUnit: unit,
       cropType,
       investmentAmount,
-      roiPaid,
       ownershipPercentage,
       contractRef: v.contractRef,
       startDate,
+      roiPaid,
       skip: false,
       warnings,
       errors
@@ -573,7 +601,6 @@ export function normalizeImportRows(rawRows: Array<Record<string, unknown>>, ctx
   if (inferredCrops) globalWarnings.push(`Crop was taken from the farm name for ${inferredCrops} row(s).`);
   if (defaultedCrops) globalWarnings.push(`Crop defaulted to "Oil Palm" for ${defaultedCrops} row(s).`);
   if (missingAmounts) globalWarnings.push(`${missingAmounts} holding(s) have no investment amount and will be recorded as ₦0.`);
-  if (roiColumnRows) globalWarnings.push(`${roiColumnRows} row(s) have a total ROI paid. Each is recorded as one paid payout ("Paid before the portal"), which you can edit or split by period later.`);
   if (unknownColumns.size) globalWarnings.push(`These columns were not recognised and were ignored: ${[...unknownColumns].join(', ')}.`);
 
   return { rows, globalWarnings };

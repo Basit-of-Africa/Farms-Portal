@@ -175,6 +175,17 @@ export function buildOwnershipOverview(db: any) {
   const keyCounts = new Map<string, number>();
   farms.forEach(f => keyCounts.set(farmKeyOf(f.name || ''), (keyCounts.get(farmKeyOf(f.name || '')) || 0) + 1));
 
+  // Managers per estate, for the estate summaries
+  const managersByFarm = new Map<string, string[]>();
+  (db.assignments || []).forEach((a: any) => {
+    if (a.isActive === false) return;
+    const m = userById.get(a.managerId);
+    if (!m || m.isActive === false) return;
+    const list = managersByFarm.get(a.farmId) || [];
+    if (!list.includes(m.name)) list.push(m.name);
+    managersByFarm.set(a.farmId, list);
+  });
+
   const farmRows = farms
     .map(f => {
       const farmPlots = plots.filter(p => p.farmId === f.id);
@@ -183,7 +194,6 @@ export function buildOwnershipOverview(db: any) {
       farmPlots.forEach(p => addLand(land, p.sizeUnit, p.sizeHectares));
       const byInvestor = new Map<string, any>();
       let invested = 0;
-      let roiPaid = 0;
       let farmHoldings = 0;
       holdings
         .filter(h => plotIds.has(h.plotId))
@@ -191,14 +201,10 @@ export function buildOwnershipOverview(db: any) {
           const p = plotById.get(h.plotId);
           const u = userById.get(h.investorId);
           const key = u ? u.id : `missing:${h.investorId}`;
-          const row = byInvestor.get(key) || { id: u?.id || null, name: u ? u.name : '(account missing)', email: u?.email || '', land: {} as Land, invested: 0, roiPaid: 0, holdings: 0 };
+          const row = byInvestor.get(key) || { id: u?.id || null, name: u ? u.name : '(account missing)', email: u?.email || '', land: {} as Land, invested: 0, returnsPaid: 0, holdings: 0 };
           addLand(row.land, p?.sizeUnit, p?.sizeHectares);
           row.invested += Number(h.investmentAmount) || 0;
-          // Split a plot's returns by ownership share when several people own it
-          const share = holdings.filter(o => o.plotId === h.plotId).length > 1 ? (Number(h.ownershipPercentage) || 0) / 100 : 1;
-          const paid = (paidByPlot.get(h.plotId) || 0) * (share || 1);
-          row.roiPaid += paid;
-          roiPaid += paid;
+          row.returnsPaid += paidByPlot.get(h.plotId) || 0;
           row.holdings += 1;
           byInvestor.set(key, row);
           invested += Number(h.investmentAmount) || 0;
@@ -218,7 +224,10 @@ export function buildOwnershipOverview(db: any) {
         holdings: farmHoldings,
         investors,
         invested,
-        roiPaid
+        returnsPaid: farmPlots.reduce((sum, p) => sum + (paidByPlot.get(p.id) || 0), 0),
+        // Plots with at least one active holding
+        takenPlots: new Set(holdings.filter(h => plotIds.has(h.plotId)).map(h => h.plotId)).size,
+        managers: managersByFarm.get(f.id) || []
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -255,7 +264,7 @@ export function buildOwnershipOverview(db: any) {
       activeHoldings: holdings.length,
       investorsWithHoldings: new Set(holdings.map(h => h.investorId)).size,
       invested: holdings.reduce((s, h) => s + (Number(h.investmentAmount) || 0), 0),
-      roiPaid: [...new Set(holdings.map(h => h.plotId))].reduce((s, pid) => s + (paidByPlot.get(pid) || 0), 0),
+      returnsPaid: [...new Set(holdings.map(h => h.plotId))].reduce((s, pid) => s + (paidByPlot.get(pid) || 0), 0),
       holdingsWithAmount: holdings.filter(h => Number(h.investmentAmount) > 0).length,
       landText: landText(totalLand)
     }

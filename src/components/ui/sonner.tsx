@@ -22,7 +22,7 @@ export function Toaster() {
       position="top-right"
       richColors
       closeButton
-      toastOptions={{ classNames: { toast: 'rounded-2xl text-sm', description: 'text-sm' } }}
+      toastOptions={{ classNames: { toast: 'rounded-xl text-sm', description: 'text-sm' } }}
     />
   );
 }

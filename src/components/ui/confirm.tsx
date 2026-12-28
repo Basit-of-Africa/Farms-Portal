@@ -76,7 +76,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       <AlertDialog.Root open={!!request} onOpenChange={isOpen => !isOpen && finish(false)}>
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-sm" />
-          <AlertDialog.Content className="fixed left-1/2 top-1/2 z-[301] w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-border bg-card p-6 text-card-foreground shadow-2xl focus:outline-none">
+          <AlertDialog.Content className="fixed left-1/2 top-1/2 z-[301] w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl focus:outline-none">
             <form
               onSubmit={e => {
                 e.preventDefault();

@@ -59,7 +59,7 @@ export default function ChangePasswordModal({ token, forced, onSuccess, onClose,
       >
         <DialogHeader>
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-accent text-accent-foreground">
+            <div className="p-2.5 rounded-xl bg-accent text-accent-foreground">
               <KeyRound className="h-5 w-5" aria-hidden="true" />
             </div>
             <DialogTitle id="change-password-title">{forced ? 'Choose a new password' : 'Change password'}</DialogTitle>

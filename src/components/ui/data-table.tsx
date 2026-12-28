@@ -136,7 +136,7 @@ export function DataTable<T>({
           {toolbar}
         </div>
       )}
-      <div className="rounded-2xl border border-border bg-card">
+      <div className="rounded-xl border border-border bg-card">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map(hg => (

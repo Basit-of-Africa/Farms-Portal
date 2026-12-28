@@ -96,6 +96,8 @@ export interface PrivacyContext {
   /** Third parties that currently receive personal data, based on configuration */
   describeProcessors(): Processor[];
   sendEmail(to: string, subject: string, text: string, html: string, category: string, extra?: { recipientId?: string; senderId?: string }): void;
+  /** Accounts that must not be erased, such as the demo portal's sign-in accounts */
+  isProtectedAccount?(u: User): boolean;
 }
 
 const newId = (prefix: string) => `${prefix}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
@@ -134,8 +136,13 @@ export function recordAudit(
 
 const CREDENTIAL_LINE = /(Temporary Password:\s*)(<code>)?[^\s<]+(<\/code>)?/gi;
 
+/** Values marked as secrets in emails built by server/emailTemplates.ts */
+const CREDENTIAL_SPAN = /(<span[^>]*data-credential="1"[^>]*>)[^<]*(<\/span>)/gi;
+
 export function redactCredentials(text: string): string {
-  return (text || '').replace(CREDENTIAL_LINE, (_m, label, open, close) => `${label}${open || ''}[redacted]${close || ''}`);
+  return (text || '')
+    .replace(CREDENTIAL_SPAN, (_m, open, close) => `${open}[redacted]${close}`)
+    .replace(CREDENTIAL_LINE, (_m, label, open, close) => `${label}${open || ''}[redacted]${close || ''}`);
 }
 
 export function buildSubjectDataExport(db: PrivacyDb, user: User, ctx: PrivacyContext) {
@@ -468,6 +475,7 @@ export function registerPrivacyRoutes(app: express.Express, ctx: PrivacyContext)
       return res.status(400).json({ error: 'Cannot erase the last active administrator.' });
     }
     if (target.privacy?.anonymisedAt) return res.status(400).json({ error: 'This account has already been erased.' });
+    if (ctx.isProtectedAccount?.(target)) return res.status(403).json({ error: 'This account is part of the demo and cannot be erased. Try one of the other investors.' });
     const confirmation = str(req.body?.confirm, 200);
     if (confirmation !== target.username) return res.status(400).json({ error: 'Type the username to confirm erasure.' });
 

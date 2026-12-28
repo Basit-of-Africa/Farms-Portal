@@ -41,6 +41,7 @@ interface PreviewRow {
   size: string;
   crop: string;
   amount: number;
+  roiPaid?: number;
   errors: string[];
   warnings: string[];
 }
@@ -100,7 +101,7 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
 
   const columns = useMemo<ColumnDef<PreviewRow>[]>(
     () => [
-      { accessorKey: 'row', header: 'Line', cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as number}</span> },
+      { accessorKey: 'row', header: 'Line', cell: ({ getValue }) => <span className="text-xs">{getValue() as number}</span> },
       {
         accessorKey: 'status',
         header: 'Status',
@@ -130,6 +131,11 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
       },
       {
         accessorKey: 'roi',
+        header: 'ROI paid',
+        cell: ({ getValue }) => <span className="whitespace-nowrap">{(getValue() as number) ? formatNaira(getValue() as number) : '—'}</span>
+      },
+      {
+        accessorKey: 'roiPaid',
         header: 'ROI paid',
         cell: ({ getValue }) => <span className="whitespace-nowrap">{(getValue() as number) ? formatNaira(getValue() as number) : '—'}</span>
       },
@@ -192,7 +198,7 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
           )}
 
           {result && (
-            <div className="p-4 rounded-2xl bg-accent text-accent-foreground text-sm space-y-1">
+            <div className="p-4 rounded-xl bg-accent text-accent-foreground text-sm space-y-1">
               <p className="font-semibold flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4" /> Added {result.successCount} farm(s){result.amountsUpdated ? ` and updated ${result.amountsUpdated} amount(s)` : ''}.
               </p>
@@ -203,7 +209,9 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
                 {result.usersCreatedCount} new account(s), {result.farmsCreatedCount} new farm(s), {result.plotsCreatedCount} plot(s).
               </p>
               <p>
-                {result.welcomeEmailsSent > 0
+                {result.welcomeEmailsFailed > 0
+                  ? `Login details were emailed to ${result.welcomeEmailsSent} new investor(s). ${result.welcomeEmailsFailed} email(s) could not be sent; use "Send login details" on the Investors page to try again.`
+                  : result.welcomeEmailsSent > 0
                   ? `Login details were emailed to ${result.welcomeEmailsSent} new investor(s).`
                   : 'No emails were sent. When you are ready, select investors under Investors and choose "Send login details".'}
               </p>
@@ -241,7 +249,7 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
                   ['New accounts', preview.usersCreatedCount],
                   ['New estates', preview.farmsCreatedCount]
                 ].map(([label, value]) => (
-                  <div key={label as string} className="p-3 rounded-2xl bg-muted">
+                  <div key={label as string} className="p-3 rounded-xl bg-muted">
                     <div className="text-xs text-muted-foreground">{label}</div>
                     <div className="font-bold text-base">{value}</div>
                   </div>

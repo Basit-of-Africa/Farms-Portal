@@ -1,6 +1,7 @@
 from django.shortcuts import render, get_object_or_045, redirect
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.views import View
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from .models import Farm, FarmPlot, InvestorPlot, FarmManagerAssignment
 from updates.models import FarmUpdate
@@ -101,6 +102,10 @@ class FarmDetailView(LoginRequiredMixin, View):
             
         if not authorized:
             return render(request, '403.html', status=403)
+
+        client = settings.POSTHOG_MW_CLIENT
+        if client:
+            client.capture('farm_viewed', properties={'farm_id': farm.id})
             
         # Get appropriate assets
         plots = FarmPlot.objects.filter(farm=farm)

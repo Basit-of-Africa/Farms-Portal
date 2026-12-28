@@ -13,7 +13,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ColumnDef } from '@tanstack/react-table';
-import { Download, ShieldCheck, FileText, AlertTriangle, ScrollText, Settings2, Inbox, Loader2 } from 'lucide-react';
+import { Download, Loader2 } from 'lucide-react';
 import { User, UserRole, DataSubjectRequest, DataSubjectRequestType, AuditLogEntry, BreachIncident, PrivacySettings } from '../types';
 import {
   profileSchema,
@@ -26,6 +26,7 @@ import {
   PrivacySettingsInput
 } from '../lib/schemas';
 import { usePrivacyNotice } from './PrivacyNotice';
+import { PageTitle } from './ui/summary';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
@@ -61,7 +62,8 @@ const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString() : 'â
 function StatusBadge({ status }: { status: string }) {
   const variant =
     status === 'completed' || status === 'closed' ? 'success' : status === 'rejected' ? 'destructive' : status === 'in_progress' || status === 'contained' ? 'warning' : 'muted';
-  return <Badge variant={variant}>{status.replace('_', ' ')}</Badge>;
+  const label = status.replace('_', ' ');
+  return <Badge variant={variant}>{label.charAt(0).toUpperCase() + label.slice(1)}</Badge>;
 }
 
 /** fetch wrapper that throws the server's error message */
@@ -84,24 +86,24 @@ export default function PrivacyCenter({ user, token, onUserUpdated }: PrivacyCen
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="font-bold text-2xl text-foreground">Privacy &amp; Data</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Your rights under the Nigeria Data Protection Act 2023 and other data protection laws.{' '}
-          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary font-semibold underline underline-offset-4">
+      <PageTitle
+        title="Privacy and data"
+        subtitle="Your rights under the Nigeria Data Protection Act 2023 and other data protection laws."
+        actions={
+          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset hover:bg-primary_hover">
             Read the privacy notice
           </a>
-        </p>
-      </div>
+        }
+      />
 
       {isAdmin ? (
         <Tabs defaultValue="mine">
           <TabsList>
-            <TabsTrigger value="mine"><ShieldCheck /> My privacy</TabsTrigger>
-            <TabsTrigger value="requests"><Inbox /> Requests</TabsTrigger>
-            <TabsTrigger value="audit"><ScrollText /> Audit log</TabsTrigger>
-            <TabsTrigger value="breaches"><AlertTriangle /> Breaches</TabsTrigger>
-            <TabsTrigger value="settings"><Settings2 /> Settings</TabsTrigger>
+            <TabsTrigger value="mine">My privacy</TabsTrigger>
+            <TabsTrigger value="requests">Requests</TabsTrigger>
+            <TabsTrigger value="audit">Audit log</TabsTrigger>
+            <TabsTrigger value="breaches">Breaches</TabsTrigger>
+            <TabsTrigger value="settings">Settings</TabsTrigger>
           </TabsList>
           <TabsContent value="mine"><MyPrivacy user={user} api={api} token={token} onUserUpdated={onUserUpdated} /></TabsContent>
           <TabsContent value="requests"><AdminRequests api={api} /></TabsContent>
@@ -199,7 +201,7 @@ function MyPrivacy({ user, api, token, onUserUpdated }: { user: User; api: Api; 
     <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><FileText className="h-4 w-4" /> Privacy notice</CardTitle>
+          <CardTitle>Privacy notice</CardTitle>
           <CardDescription>
             {user.privacy?.noticeAcknowledgedAt
               ? `You acknowledged version ${user.privacy.noticeVersion} on ${fmt(user.privacy.noticeAcknowledgedAt)}.`
@@ -208,7 +210,7 @@ function MyPrivacy({ user, api, token, onUserUpdated }: { user: User; api: Api; 
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
-          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-primary underline underline-offset-4">
+          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand-secondary underline underline-offset-4">
             Open the privacy notice
           </a>
           <div>
@@ -447,10 +449,10 @@ function AuditLog({ api }: { api: Api }) {
     () => [
       { accessorKey: 'at', header: 'When', cell: ({ getValue }) => <span className="whitespace-nowrap">{fmt(getValue() as string)}</span> },
       { id: 'who', header: 'Who', accessorFn: e => e.actorName || e.actorId || 'system' },
-      { accessorKey: 'action', header: 'Action', cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string}</span> },
+      { accessorKey: 'action', header: 'Action', cell: ({ getValue }) => <span className="text-xs">{getValue() as string}</span> },
       { id: 'target', header: 'Target', accessorFn: e => (e.targetType ? `${e.targetType}:${e.targetId}` : ''), cell: ({ getValue }) => <span className="text-xs">{getValue() as string}</span> },
       { accessorKey: 'details', header: 'Details', cell: ({ getValue }) => <span className="text-xs">{getValue() as string}</span> },
-      { accessorKey: 'ip', header: 'IP', cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string}</span> }
+      { accessorKey: 'ip', header: 'IP', cell: ({ getValue }) => <span className="text-xs">{getValue() as string}</span> }
     ],
     []
   );
@@ -554,7 +556,7 @@ function Breaches({ api }: { api: Api }) {
                 const deadline = new Date(b.detectedAt).getTime() + 72 * 3600 * 1000;
                 const hoursLeft = Math.round((deadline - Date.now()) / 3600000);
                 return (
-                  <li key={b.id} className="rounded-2xl border border-border p-4 text-sm">
+                  <li key={b.id} className="rounded-xl border border-border p-4 text-sm">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold">{b.title}</span>
                       <StatusBadge status={b.status} />
@@ -657,7 +659,7 @@ function PrivacySettingsForm({ api }: { api: Api }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
-        <div className="rounded-2xl bg-warning/10 p-3 text-sm text-warning">
+        <div className="rounded-xl bg-warning/10 p-3 text-sm text-warning">
           The privacy notice is generated from these settings and is a starting template. Have it reviewed by a qualified data protection lawyer or DPO before relying on it.
         </div>
         <form onSubmit={form.handleSubmit(v => save(v))} className="flex flex-col gap-5" noValidate>
