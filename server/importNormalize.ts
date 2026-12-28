@@ -10,6 +10,8 @@
  * understand, so the admin can review a preview before importing.
  */
 
+import { readDate } from './dates';
+
 export type SizeUnit = 'acre' | 'hectare' | 'plot';
 
 export interface NormalizedImportRow {
@@ -38,6 +40,8 @@ export interface NormalizedImportRow {
   startDate?: string;
   /** Returns already paid to the investor before the import, in naira (0 if none) */
   roiPaid: number;
+  /** When the ROI paid was paid (yyyy-mm-dd), if the sheet says */
+  roiPaidDate?: string;
   /** Skip this row (exact duplicate and skipping was requested) */
   skip: boolean;
   warnings: string[];
@@ -72,7 +76,7 @@ export function canonicalKey(key: string): string {
 type Field =
   | 'username' | 'name' | 'email' | 'phone' | 'password' | 'farmId' | 'farmName' | 'farmLocation' | 'farmState'
   | 'farmDescription' | 'farmDateEstablished' | 'plotNumber' | 'sizeText' | 'sizeValue' | 'sizeAcres' | 'sizeHectaresOnly'
-  | 'sizePlots' | 'sizeUnit' | 'cropType' | 'investmentAmount' | 'ownershipPercentage' | 'contractRef' | 'startDate' | 'roiPaid'
+  | 'sizePlots' | 'sizeUnit' | 'cropType' | 'investmentAmount' | 'ownershipPercentage' | 'contractRef' | 'startDate' | 'roiPaid' | 'roiPaidDate'
   | 'roiPaidPercent';
 
 const ALIASES: Record<string, Field> = {};
@@ -101,6 +105,8 @@ alias('ownershipPercentage', 'ownershippercentage', 'ownership', 'share', 'owner
 alias('contractRef', 'contractref', 'contract', 'reference', 'contractno', 'contractnumber');
 alias('startDate', 'startdate', 'date', 'paymentdate', 'dateofpayment', 'investmentdate', 'datepaid', 'datepurchased',
   'effectivedate', 'dateeffective', 'effectivefrom', 'commencementdate', 'datestarted', 'purchasedate');
+alias('roiPaidDate', 'roipaiddate', 'roidate', 'roipaymentdate', 'dateroipaid', 'dateofroi', 'dateofroipayment', 'roipaidon',
+  'lastroidate', 'lastroipaiddate', 'lastpayoutdate', 'payoutdate', 'returnsdate', 'returnspaiddate', 'datereturnspaid', 'roidatepaid');
 alias('roiPaid', 'totalroipaid', 'roipaid', 'roi', 'returnspaid', 'totalreturns', 'roipaidtodate', 'totalroipaidtodate',
   'returnspaidtodate', 'returnpaid', 'returns', 'totalroi', 'roiamount', 'roiamountpaid', 'roireceived', 'returnsreceived',
   'profitpaid', 'dividendpaid', 'dividendspaid', 'payoutspaid', 'totalpayouts', 'amountreturned');
@@ -209,29 +215,7 @@ const iso = (y: number, m: number, d: number) => {
  * 15 March 2023, March 15, 2023, 2023-03-15, and Excel serial numbers.
  */
 export function parseDate(text: string): { date: string | null; note?: string } {
-  const s = String(text).trim().toLowerCase();
-  let m: RegExpMatchArray | null;
-  if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) return { date: iso(+m[1], +m[2], +m[3]) };
-  if ((m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/))) {
-    let [a, b, y] = [+m[1], +m[2], +m[3]];
-    if (y < 100) y += 2000;
-    if (a <= 12 && b > 12) return { date: iso(y, a, b), note: 'read as month/day/year' };
-    return { date: iso(y, b, a) };
-  }
-  if ((m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,})\.?,?\s+(\d{4})$/))) {
-    const mi = MONTHS.indexOf(m[2].slice(0, 3));
-    if (mi >= 0) return { date: iso(+m[3], mi + 1, +m[1]) };
-  }
-  if ((m = s.match(/^([a-z]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/))) {
-    const mi = MONTHS.indexOf(m[1].slice(0, 3));
-    if (mi >= 0) return { date: iso(+m[3], mi + 1, +m[2]) };
-  }
-  if (/^\d{5}$/.test(s) && +s > 20000 && +s < 80000) {
-    // Excel serial date (days since 1899-12-30)
-    const d = new Date(Date.UTC(1899, 11, 30) + +s * 86400000);
-    return { date: d.toISOString().slice(0, 10), note: 'converted from an Excel date number' };
-  }
-  return { date: null };
+  return readDate(text);
 }
 
 const CROP_KEYWORDS: Array<[RegExp, string]> = [
@@ -309,6 +293,8 @@ export function normalizeImportRows(rawRows: Array<Record<string, unknown>>, ctx
   let generatedUsernames = 0;
   let assumedNigerianPhones = 0;
   let missingAmounts = 0;
+  let missingStartDates = 0;
+  let missingRoiDates = 0;
   let inferredCrops = 0;
   let defaultedCrops = 0;
   const unknownColumns = new Set<string>();
@@ -442,7 +428,7 @@ export function normalizeImportRows(rawRows: Array<Record<string, unknown>>, ctx
     let startDate: string | undefined;
     if (v.startDate) {
       const d = parseDate(v.startDate);
-      if (!d.date) warnings.push(`Date "${v.startDate}" could not be read; today's date was used.`);
+      if (!d.date) warnings.push(`Start date "${v.startDate}" could not be read, so it was left empty. Use a date like 15/03/2024 or 15 Mar 2024.`);
       else {
         startDate = d.date;
         if (d.note) warnings.push(`Date "${v.startDate}" was ${d.note}.`);
@@ -473,6 +459,18 @@ export function normalizeImportRows(rawRows: Array<Record<string, unknown>>, ctx
         roiPaid = 0;
       }
     }
+    let roiPaidDate: string | undefined;
+    if (v.roiPaidDate) {
+      const d = parseDate(v.roiPaidDate);
+      if (!d.date) warnings.push(`ROI paid date "${v.roiPaidDate}" could not be read, so it was left empty.`);
+      else {
+        roiPaidDate = d.date;
+        if (d.note) warnings.push(`ROI paid date "${v.roiPaidDate}" was ${d.note}.`);
+        if (d.date > today) warnings.push(`ROI paid date "${v.roiPaidDate}" is in the future.`);
+      }
+    }
+    if (roiPaid > 0 && !roiPaidDate) missingRoiDates++;
+    if (farmName && !startDate) missingStartDates++;
 
     return {
       rowNum,
@@ -498,6 +496,7 @@ export function normalizeImportRows(rawRows: Array<Record<string, unknown>>, ctx
       contractRef: v.contractRef,
       startDate,
       roiPaid,
+      roiPaidDate,
       skip: false,
       warnings,
       errors
@@ -600,6 +599,8 @@ export function normalizeImportRows(rawRows: Array<Record<string, unknown>>, ctx
   if (assumedNigerianPhones) globalWarnings.push(`${assumedNigerianPhones} phone number(s) had no leading 0 or country code and were treated as Nigerian (+234). Check any that belong to investors abroad.`);
   if (inferredCrops) globalWarnings.push(`Crop was taken from the farm name for ${inferredCrops} row(s).`);
   if (defaultedCrops) globalWarnings.push(`Crop defaulted to "Oil Palm" for ${defaultedCrops} row(s).`);
+  if (missingStartDates) globalWarnings.push(`${missingStartDates} farm(s) have no start date, so none was set. Add a startDate column (e.g. 15/03/2024) to record when each investment began.`);
+  if (missingRoiDates) globalWarnings.push(`${missingRoiDates} row(s) have ROI paid but no roiPaidDate, so the payout has no date. Add a roiPaidDate column to record when it was paid.`);
   if (missingAmounts) globalWarnings.push(`${missingAmounts} holding(s) have no investment amount and will be recorded as ₦0.`);
   if (unknownColumns.size) globalWarnings.push(`These columns were not recognised and were ignored: ${[...unknownColumns].join(', ')}.`);
 

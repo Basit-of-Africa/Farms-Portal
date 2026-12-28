@@ -172,8 +172,13 @@ test('normalizeImportRows: ROI paid column', () => {
   const noFarm = normalizeImportRows([{ name: 'Ada Obi', email: 'ada@example.com', roiPaid: '1000' }], ctx).rows[0];
   assert.equal(noFarm.roiPaid, 0);
 
-  const { globalWarnings } = normalizeImportRows([{ ...base, roiPaid: '1000' }], ctx);
-  assert.ok(!globalWarnings.some(w => /ROI/i.test(w)));
+  // With the date it was paid there is nothing to warn about; without it, the payout has no date
+  const dated = normalizeImportRows([{ ...base, roiPaid: '1000', 'ROI paid date': '30/06/2025' }], ctx);
+  assert.equal(dated.rows[0].roiPaidDate, '2025-06-30');
+  assert.ok(!dated.globalWarnings.some(w => /ROI/i.test(w)));
+  const undated = normalizeImportRows([{ ...base, roiPaid: '1000' }], ctx);
+  assert.equal(undated.rows[0].roiPaidDate, undefined);
+  assert.ok(undated.globalWarnings.some(w => /no roiPaidDate/.test(w)));
 });
 
 test('"Effective date" is read as the start date, and phone numbers stored as numbers are repaired', () => {

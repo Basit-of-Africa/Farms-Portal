@@ -203,6 +203,7 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
                 <CheckCircle2 className="h-4 w-4" /> Added {result.successCount} farm(s){result.amountsUpdated ? ` and updated ${result.amountsUpdated} amount(s)` : ''}.
               </p>
               {result.roiRecorded > 0 && <p>Recorded {formatNaira(result.roiTotal)} ROI paid across {result.roiRecorded} farm(s).</p>}
+              {result.datesCorrected > 0 && <p>Corrected the start date of {result.datesCorrected} farm(s) to the date in the sheet.</p>}
               {result.accountsRepaired > 0 && <p>Corrected {result.accountsRepaired} account(s) whose name and email were the wrong way round.</p>}
               {result.holdingsAlreadyPresent > 0 && <p>{result.holdingsAlreadyPresent} row(s) were already in the portal and were left as they are.</p>}
               <p>
@@ -243,7 +244,8 @@ export default function ImportReviewModal({ records, token, endpoint = '/api/adm
                   ['Rows', preview.total],
                   ['New farms owned', preview.successCount],
                   ['Already in portal', preview.holdingsAlreadyPresent ?? 0],
-                  ['Amounts / ROI updated', updatedRows],
+                  ['Amounts, ROI or dates updated', updatedRows],
+                  ['Start dates corrected', preview.datesCorrected ?? 0],
                   ['ROI paid in sheet', formatNaira(preview.roiTotal ?? 0)],
                   ['Accounts corrected', preview.accountsRepaired ?? 0],
                   ['New accounts', preview.usersCreatedCount],
