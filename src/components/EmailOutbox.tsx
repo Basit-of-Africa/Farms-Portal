@@ -50,6 +50,7 @@ export default function EmailOutbox({ token, refreshSignal, role }: EmailOutboxP
   const [unreadReplies, setUnreadReplies] = useState(0);
   const [estates, setEstates] = useState<EstateRecipients[]>([]);
   const [estateFilter, setEstateFilter] = useState<string>('');
+  const [estatesError, setEstatesError] = useState<string | null>(null);
   const [investors, setInvestors] = useState<UserType[]>([]);
   const [selectedInvestorIds, setSelectedInvestorIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -106,10 +107,12 @@ export default function EmailOutbox({ token, refreshSignal, role }: EmailOutboxP
   // Estates and the farm owners in each, for "everyone in an estate"
   const fetchEstates = async () => {
     try {
+      setEstatesError(null);
       const res = await fetch('/api/messages/estate-recipients', { headers: { Authorization: `Bearer ${token}` } });
-      if (res.ok) setEstates(await res.json());
+      if (!res.ok) throw new Error(String(res.status));
+      setEstates(await res.json());
     } catch {
-      // The estate picker stays hidden
+      setEstatesError('The list of estates could not be loaded, so you cannot pick farm owners by estate right now. Try again, or reload the page.');
     }
   };
 
@@ -360,6 +363,15 @@ export default function EmailOutbox({ token, refreshSignal, role }: EmailOutboxP
             bodyClassName="p-0 md:p-0"
           >
             <div className="flex flex-col gap-3 border-b border-secondary px-4 py-3 md:px-6">
+              {estatesError && (
+                <div role="alert" className="flex items-start justify-between gap-3 rounded-lg bg-secondary p-3 text-sm text-secondary">
+                  <span>{estatesError}</span>
+                  <button type="button" onClick={fetchEstates} className="shrink-0 cursor-pointer font-semibold text-brand-secondary hover:underline">Try again</button>
+                </div>
+              )}
+              {!estatesError && estates.length === 0 && investors.length > 0 && (
+                <p className="text-sm text-tertiary">No estates yet, so farm owners cannot be picked by estate.</p>
+              )}
               {estates.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <label htmlFor="estate-filter" className="text-sm font-medium text-secondary">Farm owners in an estate</label>
