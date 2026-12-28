@@ -1,3 +1,5 @@
+import { readDate } from './dates';
+
 // Payouts imported from a spreadsheet (CSV): reads the file, matches each row
 // to a farm, and works out what would be added or changed, without saving.
 // The caller shows this plan to the admin and applies it once they confirm.
@@ -71,6 +73,7 @@ export interface PayoutImportPlan {
 // ---------- CSV ----------
 
 /** Splits CSV text into rows of cells, honouring quotes. */
+
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -107,7 +110,8 @@ const HEADER_ALIASES: Record<string, string[]> = {
   invested: ['invested', 'investedamount', 'investmentamount', 'amountinvested', 'investment'],
   amount: ['amount', 'payout', 'payoutamount', 'amountngn', 'payoutngn', 'naira', 'value'],
   returnPercent: ['returnpercent', 'return', 'roi', 'roipercent', 'roipercentage', 'returnpercentage', 'return%', 'percent'],
-  payoutDate: ['payoutdate', 'date', 'duedate', 'paydate', 'paymentdate'],
+  payoutDate: ['payoutdate', 'date', 'duedate', 'paydate', 'paymentdate', 'datepaid', 'paiddate', 'paidon', 'dateofpayment', 'roidate', 'roipaiddate',
+    'roipaymentdate', 'dateroipaid', 'payoutday', 'transactiondate', 'valuedate', 'returnsdate', 'datereturnspaid'],
   status: ['status', 'paymentstatus'],
   notes: ['notes', 'note', 'comment', 'comments', 'remarks']
 };
@@ -148,22 +152,9 @@ export function parseAmount(raw: string): number {
   return Number(m[1]) * (m[2] === 'm' ? 1e6 : m[2] === 'k' ? 1e3 : 1);
 }
 
-/** Reads 2026-12-28, 28/12/2026 (day first, as written in Nigeria), 28-12-2026 or "28 Dec 2026". */
+/** Reads 2026-12-28, 28/12/2026 (day first, as written in Nigeria), 28-12-26, "28 Dec 2026", "Dec 2026" and Excel date numbers. */
 export function parseDate(raw: string): string | null {
-  const v = raw.trim();
-  if (!v) return null;
-  let y: number, m: number, d: number;
-  let match = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (match) [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  else if ((match = v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/))) [d, m, y] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  else if ((match = v.match(/^(\d{1,2})\s+([a-z]+)\.?,?\s+(\d{4})$/i))) {
-    const mi = MONTHS.findIndex(name => name.startsWith(match![2].toLowerCase().slice(0, 3)));
-    if (mi < 0) return null;
-    [d, m, y] = [Number(match[1]), mi + 1, Number(match[3])];
-  } else return null;
-  const date = new Date(Date.UTC(y, m - 1, d));
-  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
-  return date.toISOString().slice(0, 10);
+  return readDate(raw).date;
 }
 
 function normalizeStatus(raw: string): string | null {
@@ -311,7 +302,7 @@ export function planPayoutImport(
 
     // 4. Date, status, notes
     const payoutDate = v.payoutDate ? parseDate(v.payoutDate) : null;
-    if (v.payoutDate && !payoutDate) errors.push(`Date "${v.payoutDate}" is not recognised. Use 2026-12-28 or 28/12/2026.`);
+    if (v.payoutDate && !payoutDate) errors.push(`Date "${v.payoutDate}" is not recognised. Use a date like 28/12/2026 or 28 Dec 2026.`);
     if (!v.payoutDate) errors.push('Payout date is missing.');
     const status = v.status ? normalizeStatus(v.status) : 'pending';
     if (v.status && !status) errors.push(`Status "${v.status}" is not recognised. Use paid, pending or overdue.`);

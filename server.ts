@@ -3941,6 +3941,8 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
     holdingsAlreadyPresent: 0,
     amountsUpdated: 0,
     accountsRepaired: 0,
+    /** Existing farms whose start date was corrected from the sheet */
+    datesCorrected: 0,
     roiRecorded: 0,
     roiTotal: 0,
     verification: null as null | { checked: number; ok: number; sheetInvested: number; sheetRoi: number; problems: Array<{ row: number; name: string; problem: string }> },
@@ -3988,7 +3990,7 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
   const amountUpdates: Array<() => void> = [];
   const accountRepairs = new Map<string, () => void>();
   // Which holding each sheet row ended up on, to verify after saving
-  const rowLinks: Array<{ row: number; name: string; farm: string; holdingId: string; amount: number; roi: number }> = [];
+  const rowLinks: Array<{ row: number; name: string; farm: string; holdingId: string; amount: number; roi: number; start?: string }> = [];
   const financialsToAdd: FinancialSummary[] = [];
   // "Total ROI paid" from the sheet becomes one paid payout per farm, marked
   // so a re-import updates it instead of adding another.
@@ -3997,19 +3999,27 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
     const pct = invested > 0 ? Math.round((r.roiPaid / invested) * 10000) / 100 : 0;
     const existing = db.financials.find(fin => fin.plotId === plotId && fin.period === IMPORTED_ROI_PERIOD) ||
       financialsToAdd.find(fin => fin.plotId === plotId && fin.period === IMPORTED_ROI_PERIOD);
+    const paidOn = r.roiPaidDate || '';
     if (existing) {
-      if (Number(existing.payoutAmount) !== r.roiPaid) amountUpdates.push(() => { existing.payoutAmount = r.roiPaid; existing.roiPercentage = pct; });
-      else return;
+      const amountChanged = Number(existing.payoutAmount) !== r.roiPaid;
+      const dateChanged = !!paidOn && existing.payoutDate !== paidOn;
+      if (!amountChanged && !dateChanged) return;
+      amountUpdates.push(() => {
+        existing.payoutAmount = r.roiPaid;
+        existing.roiPercentage = pct;
+        if (paidOn) { existing.payoutDate = paidOn; existing.year = Number(paidOn.slice(0, 4)); }
+      });
     } else {
       financialsToAdd.push({
         id: `fin-imp-${Date.now()}-${r.rowNum}-${Math.random().toString(36).slice(2, 6)}`,
         plotId,
         uploadedBy: currentUser.id,
         period: IMPORTED_ROI_PERIOD,
-        year: new Date().getFullYear(),
+        year: paidOn ? Number(paidOn.slice(0, 4)) : new Date().getFullYear(),
         roiPercentage: pct,
         payoutAmount: r.roiPaid,
-        payoutDate: new Date().toISOString().split('T')[0],
+        // The sheet's date, or none: never the day of the import
+        payoutDate: paidOn,
         status: FinancialStatus.PAID,
         notes: 'Total returns paid before the portal, imported from spreadsheet.'
       } as FinancialSummary);
@@ -4165,20 +4175,25 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
         (repairedFrom ? existingPool.get(holdingKey(repairedFrom, farmKeyOf(matchedFarm.name), r.size, r.sizeUnit)) : undefined);
       if (pool && pool.length > 0) {
         const existing = pool.shift()!;
-        rowLinks.push({ row: rowNum, name: r.name, farm: r.farmName, holdingId: existing.id, amount: r.investmentAmount, roi: r.roiPaid });
+        rowLinks.push({ row: rowNum, name: r.name, farm: r.farmName, holdingId: existing.id, amount: r.investmentAmount, roi: r.roiPaid, start: r.startDate });
         const roiBefore = results.roiRecorded;
         recordRoi(existing.plotId, r, r.investmentAmount || Number(existing.investmentAmount) || 0);
         const roiChanged = results.roiRecorded > roiBefore;
+        const dateChanged = !!r.startDate && existing.startDate !== r.startDate;
+        if (dateChanged) {
+          // Earlier imports used the day of the import; the sheet has the real date
+          amountUpdates.push(() => { existing.startDate = r.startDate!; });
+          results.datesCorrected++;
+        }
         if (r.investmentAmount > 0 && Number(existing.investmentAmount) !== r.investmentAmount) {
           // The sheet has an amount the portal lacks (or a corrected one): use it
           amountUpdates.push(() => {
             existing.investmentAmount = r.investmentAmount;
-            if (r.startDate) existing.startDate = r.startDate;
           });
           results.amountsUpdated++;
           results.totalInvestment += r.investmentAmount;
           report('amount_updated');
-        } else if (roiChanged) {
+        } else if (roiChanged || dateChanged) {
           report('amount_updated');
         } else {
           results.holdingsAlreadyPresent++;
@@ -4252,14 +4267,15 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
       }
 
       const newHoldingId = `invplot-${Date.now()}-${rowNum}-${Math.random().toString(36).slice(2, 6)}`;
-      rowLinks.push({ row: rowNum, name: r.name, farm: r.farmName, holdingId: newHoldingId, amount: r.investmentAmount, roi: r.roiPaid });
+      rowLinks.push({ row: rowNum, name: r.name, farm: r.farmName, holdingId: newHoldingId, amount: r.investmentAmount, roi: r.roiPaid, start: r.startDate });
       investorPlotsToAdd.push({
         id: newHoldingId,
         investorId: targetUser.id,
         plotId: assignedPlotId,
         investmentAmount: r.investmentAmount,
         ownershipPercentage: r.ownershipPercentage,
-        startDate: r.startDate || new Date().toISOString().split('T')[0],
+        // The sheet's date, or none: never the day of the import
+        startDate: r.startDate || '',
         contractRef: r.contractRef ? String(r.contractRef).trim() : `CON-BLK-${Date.now().toString().slice(-5)}-${rowNum}`,
         isActive: true
       });
@@ -4325,6 +4341,7 @@ async function executeBulkInvestorImport(investors: any[], currentUser: User, op
     const owner = h && db.users.find(u => u.id === h.investorId);
     if (!h || !plot || !farm || !owner) { problems.push({ row: link.row, name: link.name, problem: 'Not linked to a farm in an estate.' }); continue; }
     if (farmKeyOf(farm.name) !== farmKeyOf(link.farm)) problems.push({ row: link.row, name: link.name, problem: `Saved under "${farm.name}" instead of "${link.farm}".` });
+    if (link.start && h.startDate !== link.start) problems.push({ row: link.row, name: link.name, problem: `Start date shows ${h.startDate || 'none'} instead of ${link.start}.` });
     if (link.amount > 0 && Number(h.investmentAmount) !== link.amount) problems.push({ row: link.row, name: link.name, problem: `Amount shows ₦${Number(h.investmentAmount).toLocaleString()} instead of ₦${link.amount.toLocaleString()}.` });
     if (link.roi > 0) {
       const paid = db.financials.filter(fin => fin.plotId === plot.id && String(fin.status).toLowerCase() === 'paid').reduce((s2, fin) => s2 + (Number(fin.payoutAmount) || 0), 0);

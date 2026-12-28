@@ -82,7 +82,8 @@ export function HoldingDialog({ token, open, onClose, onSaved, holding, investor
       cropType: holding?.cropType || '',
       investmentAmount: holding ? Number(holding.investmentAmount) || 0 : 0,
       ownershipPercentage: holding ? Number(holding.ownershipPercentage) || 100 : 100,
-      startDate: holding?.startDate || new Date().toISOString().slice(0, 10),
+      // An existing farm keeps its own date (or none); only a new one starts with today
+      startDate: holding ? holding.startDate || '' : new Date().toISOString().slice(0, 10),
       contractRef: holding?.contractRef || '',
       isActive: holding ? holding.isActive !== false : true
     });
