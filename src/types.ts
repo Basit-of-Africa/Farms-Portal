@@ -313,6 +313,8 @@ export interface SystemSettings {
   brandIcon512?: string;
   /** False on a new install until the first-run setup is finished */
   setupCompleted?: boolean;
+  /** When the daily retention purge last ran (ISO time) */
+  retentionLastRunAt?: string;
 }
 
 /** Data-protection configuration (NDPA 2023 / GAID 2025, GDPR and similar laws). */
