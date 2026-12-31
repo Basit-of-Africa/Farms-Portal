@@ -8,6 +8,7 @@ dotenv.config();
 
 // Sentry must load before Express so it can instrument it (does nothing without SENTRY_DSN)
 import './server/instrument';
+import * as Sentry from '@sentry/node';
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
@@ -2053,6 +2054,41 @@ function loadDemoData() {
   console.log(`🎭 Demo data loaded: ${parts.users.length} people, ${parts.farms.length} estates, ${parts.financials.length} payouts.`);
 }
 
+// ---------------------------------------------------------------------------
+// Daily jobs, each reported to Sentry Crons (does nothing without SENTRY_DSN)
+// ---------------------------------------------------------------------------
+
+/**
+ * The retention purge runs once a day. On Render's free plan the server sleeps when
+ * nobody visits and restarts on the next visit, so a fixed 24-hour timer rarely fires.
+ * Instead the last run time is stored, and the purge runs whenever it is due:
+ * at start-up and on an hourly check.
+ */
+const RETENTION_MONITOR = {
+  schedule: { type: 'interval' as const, value: 1, unit: 'day' as const },
+  checkinMargin: 180,       // minutes after the expected time before a run counts as missed
+  maxRuntime: 10,           // minutes
+  failureIssueThreshold: 1, // open an issue on the first missed or failed run
+  recoveryThreshold: 1,
+};
+const RETENTION_DUE_MS = 23 * 60 * 60 * 1000;
+
+/** Runs the purge if it hasn't run in the last 23 hours. Returns true if anything changed. */
+function runDailyRetentionIfDue(): boolean {
+  const settings = getSettings();
+  const last = Date.parse(settings.retentionLastRunAt || '');
+  if (Number.isFinite(last) && Date.now() - last < RETENTION_DUE_MS) return false;
+  return Sentry.withMonitor('daily-retention-purge', () => {
+    const result = runRetention(db, settings);
+    settings.retentionLastRunAt = new Date().toISOString();
+    if (result.emailsRemoved || result.auditRemoved) {
+      recordAudit(db, null, 'privacy.retention_run', { details: `emails=${result.emailsRemoved}; audit=${result.auditRemoved}` });
+      console.log(`🗑️ Retention purge removed ${result.emailsRemoved} email log entries and ${result.auditRemoved} audit entries.`);
+    }
+    return true; // the last-run time changed, so the database needs saving
+  }, RETENTION_MONITOR);
+}
+
 /** Reloads the demo data every night at 03:00 Lagos time (UTC+1). */
 function scheduleDemoReset() {
   const now = Date.now();
@@ -2060,7 +2096,12 @@ function scheduleDemoReset() {
   next.setUTCHours(2, 0, 0, 0);
   if (next.getTime() <= now) next.setUTCDate(next.getUTCDate() + 1);
   setTimeout(() => {
-    loadDemoData();
+    Sentry.withMonitor('nightly-demo-reset', () => loadDemoData(), {
+      schedule: { type: 'crontab', value: '0 2 * * *' }, // 02:00 UTC = 03:00 Lagos
+      timezone: 'UTC',
+      checkinMargin: 30,
+      maxRuntime: 10,
+    });
     scheduleDemoReset();
   }, next.getTime() - now);
 }
@@ -6398,19 +6439,12 @@ async function startServer() {
     console.log(`🧭 This portal is not set up yet. Open it in a browser and enter this setup code: ${SETUP_CODE}`);
   }
 
-  // Storage limitation: purge records older than the configured retention periods
-  const retention = runRetention(db, getSettings());
-  if (retention.emailsRemoved || retention.auditRemoved) {
-    console.log(`🗑️ Retention purge removed ${retention.emailsRemoved} email log entries and ${retention.auditRemoved} audit entries.`);
-    dataRemoved = true;
-  }
+  // Storage limitation: purge records older than the configured retention periods.
+  // Runs at start-up if due, then is checked every hour (see runDailyRetentionIfDue).
+  if (runDailyRetentionIfDue()) dataRemoved = true;
   setInterval(() => {
-    const result = runRetention(db, getSettings());
-    if (result.emailsRemoved || result.auditRemoved) {
-      recordAudit(db, null, 'privacy.retention_run', { details: `emails=${result.emailsRemoved}; audit=${result.auditRemoved}` });
-      saveDb();
-    }
-  }, 24 * 60 * 60 * 1000).unref();
+    if (runDailyRetentionIfDue()) saveDb();
+  }, 60 * 60 * 1000).unref();
 
   // Hash legacy plaintext passwords and make sure an admin can sign in
   const credentialsChanged = migrateUserCredentials();
